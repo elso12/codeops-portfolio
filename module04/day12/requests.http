@@ -1,0 +1,139 @@
+@baseUrl = http://localhost:3001/api
+
+### 1. Login as Admin
+# @name adminLogin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@campus.edu",
+  "password": "Password123!"
+}
+
+### 2. Login as Organizer 1 (owns evt-101, evt-102, evt-103)
+# @name org1Login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "organizer1@campus.edu",
+  "password": "Password123!"
+}
+
+### 3. Login as Organizer 2 (owns evt-104, evt-105 [draft], evt-106)
+# @name org2Login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "organizer2@campus.edu",
+  "password": "Password123!"
+}
+
+### 4. Login as Student
+# @name studentLogin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "student@campus.edu",
+  "password": "Password123!"
+}
+
+### 5. Unauthenticated request -> 401 Unauthorized
+GET {{baseUrl}}/events
+
+### 6. Student lists events -> only published events (5 items, excludes evt-105 draft)
+GET {{baseUrl}}/events?limit=10
+Authorization: Bearer {{studentLogin.response.body.accessToken}}
+
+### 7. Student tries to view unpublished draft evt-105 -> 403 Forbidden
+GET {{baseUrl}}/events/evt-105
+Authorization: Bearer {{studentLogin.response.body.accessToken}}
+
+### 8. Organizer 1 tries to view Organizer 2's unpublished draft evt-105 -> 403 Forbidden
+GET {{baseUrl}}/events/evt-105
+Authorization: Bearer {{org1Login.response.body.accessToken}}
+
+### 9. Organizer 2 views own unpublished draft evt-105 -> 200 OK
+GET {{baseUrl}}/events/evt-105
+Authorization: Bearer {{org2Login.response.body.accessToken}}
+
+### 10. Admin views any unpublished draft evt-105 -> 200 OK
+GET {{baseUrl}}/events/evt-105
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+
+### 11. Student tries to create an event -> 403 Forbidden
+POST {{baseUrl}}/events
+Authorization: Bearer {{studentLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Unauthorized Student Event",
+  "description": "Should fail",
+  "location": "Room 1",
+  "eventDate": "2026-12-20T10:00:00.000Z",
+  "category": "academic",
+  "isPublished": false
+}
+
+### 12. Organizer 1 creates an event (ownerId automatically set to usr-org-1) -> 201 Created
+# @name createdEvent
+POST {{baseUrl}}/events
+Authorization: Bearer {{org1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "AI Hackathon 2026",
+  "description": "24-hour campus coding challenge",
+  "location": "Engineering Atrium",
+  "eventDate": "2026-12-22T09:00:00.000Z",
+  "category": "technology",
+  "isPublished": false
+}
+
+### 13. Organizer 2 tries to update Organizer 1's evt-101 -> 403 Forbidden
+PATCH {{baseUrl}}/events/evt-101
+Authorization: Bearer {{org2Login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Hijacked Title"
+}
+
+### 14. Organizer 1 updates own evt-101 -> 200 OK
+PATCH {{baseUrl}}/events/evt-101
+Authorization: Bearer {{org1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "location": "Main Auditorium (Updated)"
+}
+
+### 15. Organizer 1 tries to add a session to Organizer 2's evt-104 -> 403 Forbidden
+POST {{baseUrl}}/events/evt-104/sessions
+Authorization: Bearer {{org1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Unauthorized Session",
+  "startsAt": "10:00 AM",
+  "endsAt": "11:00 AM",
+  "room": "Field B"
+}
+
+### 16. Organizer 2 adds a session to own evt-104 -> 201 Created
+POST {{baseUrl}}/events/evt-104/sessions
+Authorization: Bearer {{org2Login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Championship Finals",
+  "startsAt": "03:00 PM",
+  "endsAt": "05:00 PM",
+  "room": "Main Stadium"
+}
+
+### 17. Admin publishes Organizer 2's evt-105 -> 200 OK
+PATCH {{baseUrl}}/events/evt-105/publish
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
