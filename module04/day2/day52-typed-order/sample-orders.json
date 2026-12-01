@@ -1,0 +1,48 @@
+[
+  {
+    "id": 101,
+    "customer": "Dawit Bekele",
+    "area": "Bole",
+    "status": "DELIVERED",
+    "dishes": [
+      { "name": "Doro Wat", "priceSantim": 32000 },
+      { "name": "Shiro", "priceSantim": 14000 },
+      { "name": "Injera (extra)", "priceSantim": 6000 }
+    ],
+    "telebirrPhone": "+251911234567",
+    "totalSantim": 52000
+  },
+  {
+    "id": 102,
+    "customer": "Tigist Haile",
+    "area": "Kazanchis",
+    "status": "ON_THE_WAY",
+    "dishes": [
+      { "name": "Tibs", "priceSantim": 28000 },
+      { "name": "Tej", "priceSantim": 9000 }
+    ],
+    "telebirrPhone": "+251912345678",
+    "totalSantim": 37000
+  },
+  {
+    "id": 103,
+    "customer": "Yonas Tadesse",
+    "area": "Piassa",
+    "status": "PREPARING",
+    "dishes": [
+      { "name": "Kitfo", "priceSantim": 35000 },
+      { "name": "Gomen", "priceSantim": 11000 }
+    ],
+    "totalSantim": 46000
+  },
+  {
+    "id": 104,
+    "customer": "Mekdes Alemu",
+    "area": "Megenagna",
+    "status": "PENDING",
+    "dishes": [
+      { "name": "Beyaynetu", "priceSantim": 19500 }
+    ],
+    "totalSantim": 19500
+  }
+]
