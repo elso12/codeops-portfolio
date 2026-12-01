@@ -46,3 +46,22 @@ export function deliveryFee(order: Order): number {
   }
   return DEFAULT_DELIVERY_FEE_SANTIM;
 }
+
+export function statusMessage(status: OrderStatus): string {
+  switch (status) {
+    case 'PENDING':
+      return 'Waiting for the restaurant to accept';
+    case 'PREPARING':
+      return 'Your food is being cooked';
+    case 'ON_THE_WAY':
+      return 'The rider has left the restaurant';
+    case 'DELIVERED':
+      return 'Delivered - enjoy your meal';
+    case 'CANCELLED':
+      return 'This order was cancelled';
+    default: {
+      const exhaustive: never = status;
+      return exhaustive;
+    }
+  }
+}
