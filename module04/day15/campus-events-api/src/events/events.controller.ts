@@ -217,6 +217,7 @@ export class EventsController {
   }
 
   @Patch(':id/sessions/:sessionId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @ApiOperation({
     summary: 'Update a session for an event (admin or owning organizer)',
@@ -227,11 +228,17 @@ export class EventsController {
   @ApiForbiddenResponse({ description: 'Not authorized to manage sessions for this event' })
   @ApiNotFoundResponse({ description: 'Campus event or session not found' })
   updateSession(
-    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+    @Param('id') eventId: string,
     @Param('sessionId') sessionId: string,
     @Body() updateSessionDto: UpdateSessionDto,
   ): Session {
-    return this.eventsService.updateSession(id, sessionId, updateSessionDto);
+    return this.eventsService.updateSession(
+      user,
+      eventId,
+      sessionId,
+      updateSessionDto,
+    );
   }
 
   @Delete(':id/sessions/:sessionId')

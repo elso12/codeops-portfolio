@@ -314,20 +314,34 @@ export class EventsService {
   }
 
   updateSession(
+    user: RequestUser,
     eventId: string,
     sessionId: string,
     dto: UpdateSessionDto,
   ): Session {
-    this.findOne(eventId);
-    const session = this.sessions.find(
-      (s) => s.id === sessionId && s.eventId === eventId,
-    );
-    if (!session) {
-      throw new NotFoundException(
-        `Session with ID "${sessionId}" not found under event "${eventId}".`,
-      );
+    const event = this.events.find((e) => e.id === eventId);
+    if (!event) {
+      throw new NotFoundException('Event or session not found');
     }
-    Object.assign(session, dto);
+
+    const session = this.sessions.find((s) => s.id === sessionId);
+    if (!session) {
+      throw new NotFoundException('Event or session not found');
+    }
+
+    if (session.eventId !== event.id) {
+      throw new NotFoundException('Event or session not found');
+    }
+
+    if (!this.eventPolicy.canManage(user, event)) {
+      throw new NotFoundException('Event or session not found');
+    }
+
+    if (dto.title !== undefined) session.title = dto.title;
+    if (dto.startsAt !== undefined) session.startsAt = dto.startsAt;
+    if (dto.endsAt !== undefined) session.endsAt = dto.endsAt;
+    if (dto.room !== undefined) session.room = dto.room;
+
     this.logger.log(`Session updated: ${session.id} under event ${eventId}`);
     return session;
   }

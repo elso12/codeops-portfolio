@@ -64,3 +64,85 @@ describe('EventsService.update', () => {
     expect(updated.title).toBe('Safe Update');
   });
 });
+
+describe('EventsService.updateSession', () => {
+  let service: EventsService;
+
+  const adminUser: RequestUser = { id: 'user-1', role: 'ADMIN' };
+  const org10: RequestUser = { id: 'user-10', role: 'ORGANIZER' };
+  const org20: RequestUser = { id: 'user-20', role: 'ORGANIZER' };
+
+  beforeEach(() => {
+    service = new EventsService(new EventPolicy());
+  });
+
+  it('allows ADMIN to update a session under any existing event', () => {
+    const updated = service.updateSession(adminUser, 'evt-102', 'ses-202', {
+      title: 'Admin Updated Gallery Tour',
+      room: 'Gallery Wing A',
+    });
+
+    expect(updated.id).toBe('ses-202');
+    expect(updated.eventId).toBe('evt-102');
+    expect(updated.title).toBe('Admin Updated Gallery Tour');
+    expect(updated.room).toBe('Gallery Wing A');
+  });
+
+  it('allows ORGANIZER to update a session under their own event', () => {
+    const updated = service.updateSession(org10, 'evt-101', 'ses-201', {
+      title: 'Updated Rover Demo',
+      startsAt: '10:00 AM',
+    });
+
+    expect(updated.id).toBe('ses-201');
+    expect(updated.eventId).toBe('evt-101');
+    expect(updated.title).toBe('Updated Rover Demo');
+    expect(updated.startsAt).toBe('10:00 AM');
+  });
+
+  it("throws NotFoundException ('Event or session not found') when ORGANIZER updates a session under another organizer's event", () => {
+    expect(() =>
+      service.updateSession(org20, 'evt-101', 'ses-201', {
+        title: 'Unauthorized Session Edit',
+      }),
+    ).toThrow(new NotFoundException('Event or session not found'));
+  });
+
+  it("throws NotFoundException ('Event or session not found') when event ID is missing", () => {
+    expect(() =>
+      service.updateSession(adminUser, 'evt-missing', 'ses-201', {
+        title: 'Missing Event',
+      }),
+    ).toThrow(new NotFoundException('Event or session not found'));
+  });
+
+  it("throws NotFoundException ('Event or session not found') when session ID is missing", () => {
+    expect(() =>
+      service.updateSession(adminUser, 'evt-101', 'ses-missing', {
+        title: 'Missing Session',
+      }),
+    ).toThrow(new NotFoundException('Event or session not found'));
+  });
+
+  it("throws NotFoundException ('Event or session not found') when session belongs to a different event", () => {
+    expect(() =>
+      service.updateSession(adminUser, 'evt-101', 'ses-202', {
+        title: 'Cross-Event Session Edit',
+      }),
+    ).toThrow(new NotFoundException('Event or session not found'));
+  });
+
+  it('never overwrites session id or eventId even if extra fields are present', () => {
+    const rawPayload = {
+      id: 'ses-hacked',
+      eventId: 'evt-999',
+      title: 'Safe Session Update',
+    } as any;
+
+    const updated = service.updateSession(org10, 'evt-101', 'ses-201', rawPayload);
+
+    expect(updated.id).toBe('ses-201');
+    expect(updated.eventId).toBe('evt-101');
+    expect(updated.title).toBe('Safe Session Update');
+  });
+});
