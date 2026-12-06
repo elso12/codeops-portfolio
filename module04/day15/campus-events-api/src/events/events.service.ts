@@ -15,10 +15,13 @@ import {
   PaginatedResponse,
   Session,
 } from './interfaces/event.interface';
+import { EventPolicy } from './policies/event.policy';
 
 @Injectable()
 export class EventsService {
   private readonly logger = new Logger(EventsService.name);
+
+  constructor(private readonly eventPolicy: EventPolicy) {}
 
   private events: CampusEvent[] = [
     {
@@ -262,9 +265,23 @@ export class EventsService {
     return newEvent;
   }
 
-  update(id: string, dto: UpdateEventDto): CampusEvent {
-    const event = this.findOne(id);
-    Object.assign(event, dto);
+  update(user: RequestUser, id: string, dto: UpdateEventDto): CampusEvent {
+    const event = this.events.find((e) => e.id === id);
+    if (!event) {
+      throw new NotFoundException('Event not found');
+    }
+
+    if (!this.eventPolicy.canManage(user, event)) {
+      throw new NotFoundException('Event not found');
+    }
+
+    if (dto.title !== undefined) event.title = dto.title;
+    if (dto.description !== undefined) event.description = dto.description;
+    if (dto.location !== undefined) event.location = dto.location;
+    if (dto.eventDate !== undefined) event.eventDate = dto.eventDate;
+    if (dto.category !== undefined) event.category = dto.category;
+    if (dto.isPublished !== undefined) event.isPublished = dto.isPublished;
+
     this.logger.log(`Event updated: ${event.id}`);
     return event;
   }

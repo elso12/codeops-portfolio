@@ -11,6 +11,7 @@ import {
   Post,
   Query,
   Res,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import {
@@ -28,7 +29,9 @@ import {
 } from '@nestjs/swagger';
 import { Response } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../common/decorators/roles.decorator';
+import { RolesGuard } from '../common/guards/roles.guard';
 import { TimingInterceptor } from '../common/interceptors/timing.interceptor';
 import { RequestUser } from '../users/interfaces/user.interface';
 import { CreateEventDto } from './dto/create-event.dto';
@@ -129,6 +132,7 @@ export class EventsController {
   }
 
   @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @ApiOperation({ summary: 'Update an event (admin or owning organizer)' })
   @ApiParam({ name: 'id', description: 'Campus event ID' })
@@ -136,10 +140,11 @@ export class EventsController {
   @ApiForbiddenResponse({ description: 'Not authorized to manage this event' })
   @ApiNotFoundResponse({ description: 'Campus event not found' })
   update(
+    @CurrentUser() user: RequestUser,
     @Param('id') id: string,
     @Body() updateEventDto: UpdateEventDto,
   ): CampusEvent {
-    return this.eventsService.update(id, updateEventDto);
+    return this.eventsService.update(user, id, updateEventDto);
   }
 
   @Patch(':id/publish')
