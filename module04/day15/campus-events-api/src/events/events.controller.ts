@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -11,9 +12,14 @@ import {
   Post,
   Query,
   Res,
+  StreamableFile,
+  UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { createReadStream } from 'fs';
+import { memoryStorage } from 'multer';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -53,6 +59,41 @@ import {
 @Controller('events')
 export class EventsController {
   constructor(private readonly eventsService: EventsService) {}
+
+  private validatePosterFile(file?: Express.Multer.File): void {
+    if (!file || !file.buffer) {
+      throw new BadRequestException('Poster file is required');
+    }
+
+    if (file.mimetype === 'image/jpeg') {
+      const isJpeg =
+        file.buffer.length >= 3 &&
+        file.buffer[0] === 0xff &&
+        file.buffer[1] === 0xd8 &&
+        file.buffer[2] === 0xff;
+      if (!isJpeg) {
+        throw new BadRequestException('Invalid JPEG file signature');
+      }
+      return;
+    }
+
+    if (file.mimetype === 'image/png') {
+      const isPng =
+        file.buffer.length >= 4 &&
+        file.buffer[0] === 0x89 &&
+        file.buffer[1] === 0x50 &&
+        file.buffer[2] === 0x4e &&
+        file.buffer[3] === 0x47;
+      if (!isPng) {
+        throw new BadRequestException('Invalid PNG file signature');
+      }
+      return;
+    }
+
+    throw new BadRequestException(
+      'Unsupported file type. Only image/jpeg and image/png are allowed.',
+    );
+  }
 
   @Get()
   @UseGuards(JwtAuthGuard)
@@ -179,6 +220,47 @@ export class EventsController {
   @ApiNotFoundResponse({ description: 'Campus event not found' })
   remove(@CurrentUser() user: RequestUser, @Param('id') id: string) {
     return this.eventsService.remove(user, id);
+  }
+
+  @Post(':id/poster')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'ORGANIZER')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Upload an event poster (admin or owning organizer)' })
+  @ApiParam({ name: 'id', description: 'Campus event ID' })
+  @ApiCreatedResponse({ description: 'Poster uploaded successfully' })
+  @ApiBadRequestResponse({ description: 'Invalid or missing image file' })
+  @ApiNotFoundResponse({ description: 'Campus event not found' })
+  uploadPoster(
+    @CurrentUser() user: RequestUser,
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ): { eventId: string; posterFile: string } {
+    this.validatePosterFile(file);
+    return this.eventsService.uploadPoster(user, id, file);
+  }
+
+  @Get(':id/poster')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Download an event poster if authorized to view' })
+  @ApiParam({ name: 'id', description: 'Campus event ID' })
+  @ApiOkResponse({ description: 'Poster image stream' })
+  @ApiNotFoundResponse({ description: 'Poster not found' })
+  getPoster(
+    @CurrentUser() user: RequestUser,
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: Response,
+  ): StreamableFile {
+    const { filePath, contentType } = this.eventsService.getPosterPath(user, id);
+    res.setHeader('Content-Type', contentType);
+    return new StreamableFile(createReadStream(filePath));
   }
 
   @Get(':id/sessions')

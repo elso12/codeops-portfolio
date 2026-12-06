@@ -1,8 +1,11 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
 import { RequestUser } from '../users/interfaces/user.interface';
 import { CreateEventDto } from './dto/create-event.dto';
 import { CreateSessionDto } from './dto/create-session.dto';
@@ -285,10 +288,74 @@ export class EventsService {
     if (!event || !this.eventPolicy.canManage(user, event)) {
       throw new NotFoundException('Event not found');
     }
+    if (event.posterFile) {
+      const posterPath = path.join('./uploads', event.posterFile);
+      if (fs.existsSync(posterPath)) {
+        fs.unlinkSync(posterPath);
+      }
+    }
     this.events = this.events.filter((e) => e.id !== id);
     this.sessions = this.sessions.filter((s) => s.eventId !== id);
     this.logger.log(`Event deleted: ${id}`);
     return { deleted: true, id };
+  }
+
+  uploadPoster(
+    user: RequestUser,
+    id: string,
+    file: Express.Multer.File,
+  ): { eventId: string; posterFile: string } {
+    const event = this.events.find((e) => e.id === id);
+    if (!event || !this.eventPolicy.canManage(user, event)) {
+      throw new NotFoundException('Event not found');
+    }
+
+    let ext: 'jpg' | 'png';
+    if (file.mimetype === 'image/jpeg') {
+      ext = 'jpg';
+    } else if (file.mimetype === 'image/png') {
+      ext = 'png';
+    } else {
+      throw new BadRequestException(
+        'Unsupported file type. Only image/jpeg and image/png are allowed.',
+      );
+    }
+
+    fs.mkdirSync('./uploads', { recursive: true });
+    const filename = `${Date.now()}-${Math.round(Math.random() * 1e9)}.${ext}`;
+    fs.writeFileSync(path.join('./uploads', filename), file.buffer);
+
+    if (event.posterFile) {
+      const oldPath = path.join('./uploads', event.posterFile);
+      if (fs.existsSync(oldPath)) {
+        fs.unlinkSync(oldPath);
+      }
+    }
+
+    event.posterFile = filename;
+    this.logger.log(`Poster uploaded for event ${event.id}: ${filename}`);
+    return { eventId: event.id, posterFile: filename };
+  }
+
+  getPosterPath(
+    user: RequestUser,
+    id: string,
+  ): { filePath: string; contentType: string } {
+    const event = this.events.find((e) => e.id === id);
+    if (!event || !this.eventPolicy.canView(user, event) || !event.posterFile) {
+      throw new NotFoundException('Poster not found');
+    }
+
+    const filePath = path.join('./uploads', event.posterFile);
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('Poster not found');
+    }
+
+    const contentType = event.posterFile.endsWith('.png')
+      ? 'image/png'
+      : 'image/jpeg';
+
+    return { filePath, contentType };
   }
 
   createSession(

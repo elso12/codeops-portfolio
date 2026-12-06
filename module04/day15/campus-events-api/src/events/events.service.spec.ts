@@ -1,4 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
 import { RequestUser } from '../users/interfaces/user.interface';
 import { EventsService } from './events.service';
 import { EventPolicy } from './policies/event.policy';
@@ -259,5 +261,120 @@ describe('EventsService.create and visibility rules', () => {
         room: 'R1',
       }),
     ).toThrow(new NotFoundException('Event not found'));
+  });
+});
+
+describe('EventsService poster upload and visibility', () => {
+  let service: EventsService;
+  const createdFiles: string[] = [];
+
+  const adminUser: RequestUser = { id: 'user-1', role: 'ADMIN' };
+  const org10: RequestUser = { id: 'user-10', role: 'ORGANIZER' };
+  const org20: RequestUser = { id: 'user-20', role: 'ORGANIZER' };
+  const student30: RequestUser = { id: 'user-30', role: 'STUDENT' };
+
+  const makeMockFile = (
+    mimetype: 'image/jpeg' | 'image/png',
+  ): Express.Multer.File => {
+    const buffer =
+      mimetype === 'image/jpeg'
+        ? Buffer.from([0xff, 0xd8, 0xff, 0xe0])
+        : Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+
+    return {
+      fieldname: 'file',
+      originalname: '../evil.exe',
+      encoding: '7bit',
+      mimetype,
+      size: buffer.length,
+      buffer,
+      stream: undefined as any,
+      destination: '',
+      filename: '',
+      path: '',
+    };
+  };
+
+  beforeEach(() => {
+    service = new EventsService(new EventPolicy());
+  });
+
+  afterEach(() => {
+    while (createdFiles.length > 0) {
+      const file = createdFiles.pop()!;
+      const fullPath = path.join('./uploads', file);
+      if (fs.existsSync(fullPath)) {
+        fs.unlinkSync(fullPath);
+      }
+    }
+  });
+
+  it('allows owner ORGANIZER to upload poster, generates safe filename, and replaces old poster', () => {
+    const first = service.uploadPoster(org10, 'evt-101', makeMockFile('image/jpeg'));
+    createdFiles.push(first.posterFile);
+
+    expect(first.eventId).toBe('evt-101');
+    expect(first.posterFile).toMatch(/^\d+-\d+\.jpg$/);
+    expect(fs.existsSync(path.join('./uploads', first.posterFile))).toBe(true);
+
+    const second = service.uploadPoster(org10, 'evt-101', makeMockFile('image/png'));
+    createdFiles.push(second.posterFile);
+
+    expect(second.posterFile).toMatch(/^\d+-\d+\.png$/);
+    expect(fs.existsSync(path.join('./uploads', first.posterFile))).toBe(false);
+    expect(fs.existsSync(path.join('./uploads', second.posterFile))).toBe(true);
+  });
+
+  it('throws NotFoundException without writing file when non-owner ORGANIZER uploads poster', () => {
+    const beforeCount = fs.existsSync('./uploads')
+      ? fs.readdirSync('./uploads').length
+      : 0;
+
+    expect(() =>
+      service.uploadPoster(org20, 'evt-101', makeMockFile('image/png')),
+    ).toThrow(new NotFoundException('Event not found'));
+
+    const afterCount = fs.existsSync('./uploads')
+      ? fs.readdirSync('./uploads').length
+      : 0;
+    expect(afterCount).toBe(beforeCount);
+  });
+
+  it('hides unpublished event poster from non-owner ORGANIZER and STUDENT with 404', () => {
+    const draft = service.create(org10, {
+      title: 'Draft With Poster',
+      description: 'Draft',
+      location: 'Hall',
+      eventDate: '2026-12-24T10:00:00.000Z',
+      category: 'arts',
+      isPublished: false,
+    });
+
+    const uploaded = service.uploadPoster(org10, draft.id, makeMockFile('image/png'));
+    createdFiles.push(uploaded.posterFile);
+
+    expect(service.getPosterPath(org10, draft.id).contentType).toBe('image/png');
+    expect(service.getPosterPath(adminUser, draft.id).contentType).toBe('image/png');
+
+    expect(() => service.getPosterPath(org20, draft.id)).toThrow(
+      new NotFoundException('Poster not found'),
+    );
+    expect(() => service.getPosterPath(student30, draft.id)).toThrow(
+      new NotFoundException('Poster not found'),
+    );
+
+    // Published event poster is visible to STUDENT
+    const pubUpload = service.uploadPoster(org10, 'evt-101', makeMockFile('image/jpeg'));
+    createdFiles.push(pubUpload.posterFile);
+    expect(service.getPosterPath(student30, 'evt-101').contentType).toBe('image/jpeg');
+  });
+
+  it('deletes poster file from disk when event is removed', () => {
+    const uploaded = service.uploadPoster(org10, 'evt-101', makeMockFile('image/jpeg'));
+    const fullPath = path.join('./uploads', uploaded.posterFile);
+    expect(fs.existsSync(fullPath)).toBe(true);
+
+    service.remove(org10, 'evt-101');
+    expect(fs.existsSync(fullPath)).toBe(false);
   });
 });
