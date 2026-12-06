@@ -27,6 +27,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Response } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -115,6 +116,7 @@ export class EventsController {
   }
 
   @Post()
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @HttpCode(HttpStatus.CREATED)
@@ -134,6 +136,7 @@ export class EventsController {
   }
 
   @Patch(':id')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @ApiOperation({ summary: 'Update an event (admin or owning organizer)' })
@@ -150,6 +153,7 @@ export class EventsController {
   }
 
   @Patch(':id/publish')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @ApiOperation({ summary: 'Publish an event (admin or owning organizer)' })
@@ -165,6 +169,7 @@ export class EventsController {
   }
 
   @Delete(':id')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @ApiOperation({ summary: 'Delete an event (admin or owning organizer)' })
@@ -207,6 +212,7 @@ export class EventsController {
   }
 
   @Post(':id/sessions')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @HttpCode(HttpStatus.CREATED)
@@ -226,6 +232,7 @@ export class EventsController {
   }
 
   @Patch(':id/sessions/:sessionId')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @ApiOperation({
@@ -251,6 +258,7 @@ export class EventsController {
   }
 
   @Delete(':id/sessions/:sessionId')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @ApiOperation({
