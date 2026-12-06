@@ -189,7 +189,7 @@ export class EventsController {
     @CurrentUser() user: RequestUser,
     @Param('id') id: string,
     @Body() updateEventDto: UpdateEventDto,
-  ): CampusEvent {
+  ): Promise<CampusEvent> {
     return this.eventsService.update(user, id, updateEventDto);
   }
 

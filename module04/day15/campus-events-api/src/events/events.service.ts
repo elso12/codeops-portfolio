@@ -6,7 +6,9 @@ import {
 } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import { MailService } from '../mail/mail.service';
 import { RequestUser } from '../users/interfaces/user.interface';
+import { UsersService } from '../users/users.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { FindEventsQueryDto } from './dto/find-events-query.dto';
@@ -23,7 +25,11 @@ import { EventPolicy } from './policies/event.policy';
 export class EventsService {
   private readonly logger = new Logger(EventsService.name);
 
-  constructor(private readonly eventPolicy: EventPolicy) {}
+  constructor(
+    private readonly eventPolicy: EventPolicy,
+    private readonly mailService: MailService,
+    private readonly usersService: UsersService,
+  ) {}
 
   private events: CampusEvent[] = [
     {
@@ -252,7 +258,11 @@ export class EventsService {
     return newEvent;
   }
 
-  update(user: RequestUser, id: string, dto: UpdateEventDto): CampusEvent {
+  async update(
+    user: RequestUser,
+    id: string,
+    dto: UpdateEventDto,
+  ): Promise<CampusEvent> {
     const event = this.events.find((e) => e.id === id);
     if (!event) {
       throw new NotFoundException('Event not found');
@@ -270,6 +280,14 @@ export class EventsService {
     if (dto.isPublished !== undefined) event.isPublished = dto.isPublished;
 
     this.logger.log(`Event updated: ${event.id}`);
+
+    if (user.id !== event.organizerId) {
+      const organizer = await this.usersService.findById(event.organizerId);
+      if (organizer?.email) {
+        await this.mailService.sendEventUpdated(organizer.email, event.title);
+      }
+    }
+
     return event;
   }
 

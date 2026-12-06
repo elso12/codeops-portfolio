@@ -1,23 +1,50 @@
 import { NotFoundException } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import { MailService } from '../mail/mail.service';
 import { RequestUser } from '../users/interfaces/user.interface';
+import { UsersService } from '../users/users.service';
 import { EventsService } from './events.service';
 import { EventPolicy } from './policies/event.policy';
 
+const createMockDeps = () => {
+  const mailService = {
+    sendEventUpdated: jest.fn().mockResolvedValue(undefined),
+  } as unknown as MailService;
+
+  const usersService = {
+    findById: jest.fn(async (id: string) => {
+      if (id === 'user-10') {
+        return { id: 'user-10', role: 'ORGANIZER', email: 'org10@campusfair.edu' };
+      }
+      if (id === 'user-20') {
+        return { id: 'user-20', role: 'ORGANIZER', email: 'org20@campusfair.edu' };
+      }
+      return undefined;
+    }),
+  } as unknown as UsersService;
+
+  return { mailService, usersService };
+};
+
 describe('EventsService.update', () => {
   let service: EventsService;
+  let mailService: MailService;
+  let usersService: UsersService;
 
   const adminUser: RequestUser = { id: 'user-1', role: 'ADMIN' };
   const org10: RequestUser = { id: 'user-10', role: 'ORGANIZER' };
   const org20: RequestUser = { id: 'user-20', role: 'ORGANIZER' };
 
   beforeEach(() => {
-    service = new EventsService(new EventPolicy());
+    const deps = createMockDeps();
+    mailService = deps.mailService;
+    usersService = deps.usersService;
+    service = new EventsService(new EventPolicy(), mailService, usersService);
   });
 
-  it('allows ADMIN to update any event', () => {
-    const updated = service.update(adminUser, 'evt-101', {
+  it('allows ADMIN to update any event and notifies the organizer', async () => {
+    const updated = await service.update(adminUser, 'evt-101', {
       title: 'Updated Robotics Showcase',
       location: 'Main Auditorium',
     });
@@ -26,10 +53,14 @@ describe('EventsService.update', () => {
     expect(updated.organizerId).toBe('user-10');
     expect(updated.title).toBe('Updated Robotics Showcase');
     expect(updated.location).toBe('Main Auditorium');
+    expect(mailService.sendEventUpdated).toHaveBeenCalledWith(
+      'org10@campusfair.edu',
+      'Updated Robotics Showcase',
+    );
   });
 
-  it('allows ORGANIZER to update their own event', () => {
-    const updated = service.update(org10, 'evt-101', {
+  it('allows ORGANIZER to update their own event without sending notification', async () => {
+    const updated = await service.update(org10, 'evt-101', {
       title: 'Organizer Updated Showcase',
       isPublished: false,
     });
@@ -38,28 +69,31 @@ describe('EventsService.update', () => {
     expect(updated.organizerId).toBe('user-10');
     expect(updated.title).toBe('Organizer Updated Showcase');
     expect(updated.isPublished).toBe(false);
+    expect(mailService.sendEventUpdated).not.toHaveBeenCalled();
   });
 
-  it("throws NotFoundException ('Event not found') when ORGANIZER updates another organizer's event", () => {
-    expect(() =>
+  it("throws NotFoundException ('Event not found') when ORGANIZER updates another organizer's event", async () => {
+    await expect(
       service.update(org20, 'evt-101', { title: 'Unauthorized Edit' }),
-    ).toThrow(new NotFoundException('Event not found'));
+    ).rejects.toThrow(new NotFoundException('Event not found'));
+    expect(mailService.sendEventUpdated).not.toHaveBeenCalled();
   });
 
-  it("throws NotFoundException ('Event not found') when event ID does not exist", () => {
-    expect(() =>
+  it("throws NotFoundException ('Event not found') when event ID does not exist", async () => {
+    await expect(
       service.update(adminUser, 'evt-missing', { title: 'Missing' }),
-    ).toThrow(new NotFoundException('Event not found'));
+    ).rejects.toThrow(new NotFoundException('Event not found'));
+    expect(mailService.sendEventUpdated).not.toHaveBeenCalled();
   });
 
-  it('never overwrites id or organizerId even if extra fields are present', () => {
+  it('never overwrites id or organizerId even if extra fields are present', async () => {
     const rawPayload = {
       id: 'evt-hacked',
       organizerId: 'user-999',
       title: 'Safe Update',
     } as any;
 
-    const updated = service.update(org10, 'evt-101', rawPayload);
+    const updated = await service.update(org10, 'evt-101', rawPayload);
 
     expect(updated.id).toBe('evt-101');
     expect(updated.organizerId).toBe('user-10');
@@ -75,7 +109,12 @@ describe('EventsService.updateSession', () => {
   const org20: RequestUser = { id: 'user-20', role: 'ORGANIZER' };
 
   beforeEach(() => {
-    service = new EventsService(new EventPolicy());
+    const deps = createMockDeps();
+    service = new EventsService(
+      new EventPolicy(),
+      deps.mailService,
+      deps.usersService,
+    );
   });
 
   it('allows ADMIN to update a session under any existing event', () => {
@@ -158,7 +197,12 @@ describe('EventsService.create and visibility rules', () => {
   const student30: RequestUser = { id: 'user-30', role: 'STUDENT' };
 
   beforeEach(() => {
-    service = new EventsService(new EventPolicy());
+    const deps = createMockDeps();
+    service = new EventsService(
+      new EventPolicy(),
+      deps.mailService,
+      deps.usersService,
+    );
   });
 
   it('assigns organizerId from req.user.id and ignores organizerId in request body', () => {
@@ -296,7 +340,12 @@ describe('EventsService poster upload and visibility', () => {
   };
 
   beforeEach(() => {
-    service = new EventsService(new EventPolicy());
+    const deps = createMockDeps();
+    service = new EventsService(
+      new EventPolicy(),
+      deps.mailService,
+      deps.usersService,
+    );
   });
 
   afterEach(() => {
