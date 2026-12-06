@@ -54,6 +54,7 @@ export class EventsController {
   constructor(private readonly eventsService: EventsService) {}
 
   @Get()
+  @UseGuards(JwtAuthGuard)
   @Roles('ADMIN', 'ORGANIZER', 'STUDENT')
   @ApiOperation({
     summary:
@@ -100,11 +101,11 @@ export class EventsController {
   }
 
   @Get(':id')
+  @UseGuards(JwtAuthGuard)
   @Roles('ADMIN', 'ORGANIZER', 'STUDENT')
   @ApiOperation({ summary: 'Get a single campus event by ID' })
   @ApiParam({ name: 'id', description: 'Campus event ID' })
   @ApiOkResponse({ description: 'Campus event details' })
-  @ApiForbiddenResponse({ description: 'Unpublished event belongs to another organizer' })
   @ApiNotFoundResponse({ description: 'Campus event not found' })
   findOne(
     @Param('id') id: string,
@@ -114,10 +115,11 @@ export class EventsController {
   }
 
   @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'Create a new campus event (admin or organizer; ownerId set from JWT)',
+    summary: 'Create a new campus event (admin or organizer; organizerId set from JWT)',
   })
   @ApiCreatedResponse({ description: 'Campus event successfully created' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT' })
@@ -128,7 +130,7 @@ export class EventsController {
     @Body() createEventDto: CreateEventDto,
     @CurrentUser() user: RequestUser,
   ): CampusEvent {
-    return this.eventsService.create(createEventDto, user.id);
+    return this.eventsService.create(user, createEventDto);
   }
 
   @Patch(':id')
@@ -148,33 +150,38 @@ export class EventsController {
   }
 
   @Patch(':id/publish')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @ApiOperation({ summary: 'Publish an event (admin or owning organizer)' })
   @ApiParam({ name: 'id', description: 'Campus event ID' })
   @ApiOkResponse({ description: 'Campus event published' })
   @ApiForbiddenResponse({ description: 'Not authorized to publish this event' })
   @ApiNotFoundResponse({ description: 'Campus event not found' })
-  publish(@Param('id') id: string): CampusEvent {
-    return this.eventsService.publish(id, true);
+  publish(
+    @CurrentUser() user: RequestUser,
+    @Param('id') id: string,
+  ): CampusEvent {
+    return this.eventsService.publish(user, id, true);
   }
 
   @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @ApiOperation({ summary: 'Delete an event (admin or owning organizer)' })
   @ApiParam({ name: 'id', description: 'Campus event ID' })
   @ApiOkResponse({ description: 'Campus event deleted' })
   @ApiForbiddenResponse({ description: 'Not authorized to delete this event' })
   @ApiNotFoundResponse({ description: 'Campus event not found' })
-  remove(@Param('id') id: string) {
-    return this.eventsService.remove(id);
+  remove(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.eventsService.remove(user, id);
   }
 
   @Get(':id/sessions')
+  @UseGuards(JwtAuthGuard)
   @Roles('ADMIN', 'ORGANIZER', 'STUDENT')
   @ApiOperation({ summary: 'List all sessions for a specific campus event' })
   @ApiParam({ name: 'id', description: 'Campus event ID' })
   @ApiOkResponse({ description: 'Array of sessions for the event' })
-  @ApiForbiddenResponse({ description: 'Unpublished event belongs to another organizer' })
   @ApiNotFoundResponse({ description: 'Campus event not found' })
   findSessions(
     @Param('id') id: string,
@@ -184,12 +191,12 @@ export class EventsController {
   }
 
   @Get(':id/sessions/:sessionId')
+  @UseGuards(JwtAuthGuard)
   @Roles('ADMIN', 'ORGANIZER', 'STUDENT')
   @ApiOperation({ summary: 'Get a specific session within a campus event' })
   @ApiParam({ name: 'id', description: 'Campus event ID' })
   @ApiParam({ name: 'sessionId', description: 'Session ID' })
   @ApiOkResponse({ description: 'Session details' })
-  @ApiForbiddenResponse({ description: 'Unpublished event belongs to another organizer' })
   @ApiNotFoundResponse({ description: 'Campus event or session not found' })
   findOneSession(
     @Param('id') id: string,
@@ -200,6 +207,7 @@ export class EventsController {
   }
 
   @Post(':id/sessions')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -210,10 +218,11 @@ export class EventsController {
   @ApiForbiddenResponse({ description: 'Not authorized to manage sessions for this event' })
   @ApiNotFoundResponse({ description: 'Campus event not found' })
   createSession(
+    @CurrentUser() user: RequestUser,
     @Param('id') id: string,
     @Body() createSessionDto: CreateSessionDto,
   ): Session {
-    return this.eventsService.createSession(id, createSessionDto);
+    return this.eventsService.createSession(user, id, createSessionDto);
   }
 
   @Patch(':id/sessions/:sessionId')
@@ -242,6 +251,7 @@ export class EventsController {
   }
 
   @Delete(':id/sessions/:sessionId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN', 'ORGANIZER')
   @ApiOperation({
     summary: 'Delete a session from an event (admin or owning organizer)',
@@ -252,9 +262,10 @@ export class EventsController {
   @ApiForbiddenResponse({ description: 'Not authorized to manage sessions for this event' })
   @ApiNotFoundResponse({ description: 'Campus event or session not found' })
   removeSession(
+    @CurrentUser() user: RequestUser,
     @Param('id') id: string,
     @Param('sessionId') sessionId: string,
   ) {
-    return this.eventsService.removeSession(id, sessionId);
+    return this.eventsService.removeSession(user, id, sessionId);
   }
 }

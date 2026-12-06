@@ -146,3 +146,118 @@ describe('EventsService.updateSession', () => {
     expect(updated.title).toBe('Safe Session Update');
   });
 });
+
+describe('EventsService.create and visibility rules', () => {
+  let service: EventsService;
+
+  const adminUser: RequestUser = { id: 'user-1', role: 'ADMIN' };
+  const org10: RequestUser = { id: 'user-10', role: 'ORGANIZER' };
+  const org20: RequestUser = { id: 'user-20', role: 'ORGANIZER' };
+  const student30: RequestUser = { id: 'user-30', role: 'STUDENT' };
+
+  beforeEach(() => {
+    service = new EventsService(new EventPolicy());
+  });
+
+  it('assigns organizerId from req.user.id and ignores organizerId in request body', () => {
+    const created = service.create(org10, {
+      title: 'New Organizer Event',
+      description: 'Description',
+      location: 'Hall C',
+      eventDate: '2026-12-20T10:00:00.000Z',
+      category: 'technology',
+      isPublished: false,
+      organizerId: 'user-999',
+    } as any);
+
+    expect(created.organizerId).toBe('user-10');
+    expect(created.isPublished).toBe(false);
+  });
+
+  it('enforces findAll visibility for published vs unpublished events across roles', () => {
+    const draft = service.create(org10, {
+      title: 'Org10 Draft Event',
+      description: 'Draft',
+      location: 'Room 1',
+      eventDate: '2026-12-21T10:00:00.000Z',
+      category: 'technology',
+      isPublished: false,
+    });
+
+    const adminList = service.findAll({}, adminUser).items.map((e) => e.id);
+    const ownerList = service.findAll({}, org10).items.map((e) => e.id);
+    const otherOrgList = service.findAll({}, org20).items.map((e) => e.id);
+    const studentList = service.findAll({}, student30).items.map((e) => e.id);
+
+    expect(adminList).toContain(draft.id);
+    expect(ownerList).toContain(draft.id);
+    expect(otherOrgList).not.toContain(draft.id);
+    expect(studentList).not.toContain(draft.id);
+
+    // Published events are visible to all signed-in roles
+    expect(studentList).toEqual(expect.arrayContaining(['evt-101', 'evt-102']));
+  });
+
+  it('enforces findOneForUser visibility (404 for unauthorized unpublished events)', () => {
+    const draft = service.create(org10, {
+      title: 'Secret Draft',
+      description: 'Draft',
+      location: 'Room 2',
+      eventDate: '2026-12-22T10:00:00.000Z',
+      category: 'technology',
+      isPublished: false,
+    });
+
+    expect(service.findOneForUser(draft.id, adminUser).id).toBe(draft.id);
+    expect(service.findOneForUser(draft.id, org10).id).toBe(draft.id);
+
+    expect(() => service.findOneForUser(draft.id, org20)).toThrow(
+      new NotFoundException('Event not found'),
+    );
+    expect(() => service.findOneForUser(draft.id, student30)).toThrow(
+      new NotFoundException('Event not found'),
+    );
+
+    // Published event is visible to STUDENT
+    expect(service.findOneForUser('evt-101', student30).id).toBe('evt-101');
+  });
+
+  it('enforces session read visibility based on parent event canView', () => {
+    const draft = service.create(org10, {
+      title: 'Draft With Session',
+      description: 'Draft',
+      location: 'Room 3',
+      eventDate: '2026-12-23T10:00:00.000Z',
+      category: 'technology',
+      isPublished: false,
+    });
+    service.createSession(org10, draft.id, {
+      title: 'Draft Session',
+      startsAt: '10:00 AM',
+      endsAt: '11:00 AM',
+      room: 'Room 3',
+    });
+
+    expect(service.findSessionsByEvent(draft.id, org10)).toHaveLength(1);
+    expect(() => service.findSessionsByEvent(draft.id, student30)).toThrow(
+      new NotFoundException('Event not found'),
+    );
+    expect(() => service.findSessionsByEvent(draft.id, org20)).toThrow(
+      new NotFoundException('Event not found'),
+    );
+  });
+
+  it('enforces canManage on remove and createSession', () => {
+    expect(() => service.remove(org20, 'evt-101')).toThrow(
+      new NotFoundException('Event not found'),
+    );
+    expect(() =>
+      service.createSession(org20, 'evt-101', {
+        title: 'Unauthorized',
+        startsAt: '1:00 PM',
+        endsAt: '2:00 PM',
+        room: 'R1',
+      }),
+    ).toThrow(new NotFoundException('Event not found'));
+  });
+});

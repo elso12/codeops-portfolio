@@ -1,5 +1,4 @@
 import {
-  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -67,25 +66,9 @@ export class EventsService {
     },
   ];
 
-  canViewEvent(event: CampusEvent, user?: RequestUser): boolean {
-    if (event.isPublished) {
-      return true;
-    }
-    if (!user) {
-      return false;
-    }
-    if (user.role === 'ADMIN') {
-      return true;
-    }
-    if (user.role === 'ORGANIZER' && event.organizerId === user.id) {
-      return true;
-    }
-    return false;
-  }
-
   findAll(
     query: FindEventsQueryDto,
-    user?: RequestUser,
+    user: RequestUser,
   ): PaginatedResponse<CampusEvent> {
     const {
       category,
@@ -101,7 +84,7 @@ export class EventsService {
     } = query;
 
     const filtered = this.events.filter((event) => {
-      if (!this.canViewEvent(event, user)) {
+      if (!this.eventPolicy.canView(user, event)) {
         return false;
       }
 
@@ -183,14 +166,14 @@ export class EventsService {
     };
   }
 
-  findUpcoming(user?: RequestUser): CampusEvent[] {
+  findUpcoming(user: RequestUser): CampusEvent[] {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
     return this.events
       .filter(
         (event) =>
-          this.canViewEvent(event, user) &&
+          this.eventPolicy.canView(user, event) &&
           new Date(event.eventDate).getTime() >= today.getTime(),
       )
       .sort(
@@ -212,17 +195,15 @@ export class EventsService {
     return event;
   }
 
-  findOneForUser(id: string, user?: RequestUser): CampusEvent {
-    const event = this.findOne(id);
-    if (!this.canViewEvent(event, user)) {
-      throw new ForbiddenException(
-        'You do not have permission to view this unpublished event.',
-      );
+  findOneForUser(id: string, user: RequestUser): CampusEvent {
+    const event = this.events.find((e) => e.id === id);
+    if (!event || !this.eventPolicy.canView(user, event)) {
+      throw new NotFoundException('Event not found');
     }
     return event;
   }
 
-  findSessionsByEvent(eventId: string, user?: RequestUser): Session[] {
+  findSessionsByEvent(eventId: string, user: RequestUser): Session[] {
     this.findOneForUser(eventId, user);
     return this.sessions.filter((s) => s.eventId === eventId);
   }
@@ -230,7 +211,7 @@ export class EventsService {
   findOneSession(
     eventId: string,
     sessionId: string,
-    user?: RequestUser,
+    user: RequestUser,
   ): Session {
     this.findOneForUser(eventId, user);
 
@@ -242,24 +223,27 @@ export class EventsService {
       this.logger.warn(
         `Session not found: ${sessionId} for event ${eventId}`,
       );
-      throw new NotFoundException(
-        `Session with ID "${sessionId}" not found under event "${eventId}".`,
-      );
+      throw new NotFoundException('Event or session not found');
     }
 
     return session;
   }
 
-  create(dto: CreateEventDto, organizerId: string): CampusEvent {
+  create(user: RequestUser, dto: CreateEventDto): CampusEvent {
     const newEvent: CampusEvent = {
       id: `evt-${Date.now().toString().slice(-4)}`,
-      ...dto,
-      organizerId,
+      title: dto.title,
+      description: dto.description,
+      location: dto.location,
+      eventDate: dto.eventDate,
+      category: dto.category,
+      isPublished: dto.isPublished,
+      organizerId: user.id,
     };
 
     this.events.push(newEvent);
     this.logger.log(
-      `Event created: ${newEvent.id} - ${newEvent.title} by ${organizerId}`,
+      `Event created: ${newEvent.id} - ${newEvent.title} by ${user.id}`,
     );
 
     return newEvent;
@@ -286,27 +270,43 @@ export class EventsService {
     return event;
   }
 
-  publish(id: string, isPublished = true): CampusEvent {
-    const event = this.findOne(id);
+  publish(user: RequestUser, id: string, isPublished = true): CampusEvent {
+    const event = this.events.find((e) => e.id === id);
+    if (!event || !this.eventPolicy.canManage(user, event)) {
+      throw new NotFoundException('Event not found');
+    }
     event.isPublished = isPublished;
     this.logger.log(`Event ${event.id} isPublished=${isPublished}`);
     return event;
   }
 
-  remove(id: string): { deleted: boolean; id: string } {
-    this.findOne(id);
+  remove(user: RequestUser, id: string): { deleted: boolean; id: string } {
+    const event = this.events.find((e) => e.id === id);
+    if (!event || !this.eventPolicy.canManage(user, event)) {
+      throw new NotFoundException('Event not found');
+    }
     this.events = this.events.filter((e) => e.id !== id);
     this.sessions = this.sessions.filter((s) => s.eventId !== id);
     this.logger.log(`Event deleted: ${id}`);
     return { deleted: true, id };
   }
 
-  createSession(eventId: string, dto: CreateSessionDto): Session {
-    this.findOne(eventId);
+  createSession(
+    user: RequestUser,
+    eventId: string,
+    dto: CreateSessionDto,
+  ): Session {
+    const event = this.events.find((e) => e.id === eventId);
+    if (!event || !this.eventPolicy.canManage(user, event)) {
+      throw new NotFoundException('Event not found');
+    }
     const session: Session = {
       id: `ses-${Date.now().toString().slice(-4)}`,
       eventId,
-      ...dto,
+      title: dto.title,
+      startsAt: dto.startsAt,
+      endsAt: dto.endsAt,
+      room: dto.room,
     };
     this.sessions.push(session);
     this.logger.log(`Session created: ${session.id} under event ${eventId}`);
@@ -347,18 +347,24 @@ export class EventsService {
   }
 
   removeSession(
+    user: RequestUser,
     eventId: string,
     sessionId: string,
   ): { deleted: boolean; id: string } {
-    this.findOne(eventId);
-    const exists = this.sessions.some(
-      (s) => s.id === sessionId && s.eventId === eventId,
-    );
-    if (!exists) {
-      throw new NotFoundException(
-        `Session with ID "${sessionId}" not found under event "${eventId}".`,
-      );
+    const event = this.events.find((e) => e.id === eventId);
+    if (!event) {
+      throw new NotFoundException('Event or session not found');
     }
+
+    const session = this.sessions.find((s) => s.id === sessionId);
+    if (!session || session.eventId !== event.id) {
+      throw new NotFoundException('Event or session not found');
+    }
+
+    if (!this.eventPolicy.canManage(user, event)) {
+      throw new NotFoundException('Event or session not found');
+    }
+
     this.sessions = this.sessions.filter(
       (s) => !(s.id === sessionId && s.eventId === eventId),
     );
