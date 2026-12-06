@@ -11,7 +11,6 @@ import {
   Post,
   Query,
   Res,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import {
@@ -38,7 +37,6 @@ import { FindEventsQueryDto } from './dto/find-events-query.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
 import { EventsService } from './events.service';
-import { EventOwnershipGuard } from './guards/event-ownership.guard';
 import {
   CampusEvent,
   PaginatedResponse,
@@ -132,7 +130,6 @@ export class EventsController {
 
   @Patch(':id')
   @Roles('ADMIN', 'ORGANIZER')
-  @UseGuards(EventOwnershipGuard)
   @ApiOperation({ summary: 'Update an event (admin or owning organizer)' })
   @ApiParam({ name: 'id', description: 'Campus event ID' })
   @ApiOkResponse({ description: 'Campus event updated' })
@@ -147,7 +144,6 @@ export class EventsController {
 
   @Patch(':id/publish')
   @Roles('ADMIN', 'ORGANIZER')
-  @UseGuards(EventOwnershipGuard)
   @ApiOperation({ summary: 'Publish an event (admin or owning organizer)' })
   @ApiParam({ name: 'id', description: 'Campus event ID' })
   @ApiOkResponse({ description: 'Campus event published' })
@@ -159,7 +155,6 @@ export class EventsController {
 
   @Delete(':id')
   @Roles('ADMIN', 'ORGANIZER')
-  @UseGuards(EventOwnershipGuard)
   @ApiOperation({ summary: 'Delete an event (admin or owning organizer)' })
   @ApiParam({ name: 'id', description: 'Campus event ID' })
   @ApiOkResponse({ description: 'Campus event deleted' })
@@ -201,7 +196,6 @@ export class EventsController {
 
   @Post(':id/sessions')
   @Roles('ADMIN', 'ORGANIZER')
-  @UseGuards(EventOwnershipGuard)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create a session for an event (admin or owning organizer)',
@@ -219,7 +213,6 @@ export class EventsController {
 
   @Patch(':id/sessions/:sessionId')
   @Roles('ADMIN', 'ORGANIZER')
-  @UseGuards(EventOwnershipGuard)
   @ApiOperation({
     summary: 'Update a session for an event (admin or owning organizer)',
   })
@@ -238,7 +231,6 @@ export class EventsController {
 
   @Delete(':id/sessions/:sessionId')
   @Roles('ADMIN', 'ORGANIZER')
-  @UseGuards(EventOwnershipGuard)
   @ApiOperation({
     summary: 'Delete a session from an event (admin or owning organizer)',
   })
