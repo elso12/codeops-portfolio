@@ -1,9 +1,13 @@
 import { NotFoundException } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import { Readable } from 'stream';
 import { MailService } from '../mail/mail.service';
 import { RequestUser } from '../users/interfaces/user.interface';
 import { UsersService } from '../users/users.service';
+import { CreateEventDto } from './dto/create-event.dto';
+import { UpdateEventDto } from './dto/update-event.dto';
+import { UpdateSessionDto } from './dto/update-session.dto';
 import { EventsService } from './events.service';
 import { EventPolicy } from './policies/event.policy';
 
@@ -91,7 +95,7 @@ describe('EventsService.update', () => {
       id: 'evt-hacked',
       organizerId: 'user-999',
       title: 'Safe Update',
-    } as any;
+    } as unknown as UpdateEventDto;
 
     const updated = await service.update(org10, 'evt-101', rawPayload);
 
@@ -178,7 +182,7 @@ describe('EventsService.updateSession', () => {
       id: 'ses-hacked',
       eventId: 'evt-999',
       title: 'Safe Session Update',
-    } as any;
+    } as unknown as UpdateSessionDto;
 
     const updated = service.updateSession(org10, 'evt-101', 'ses-201', rawPayload);
 
@@ -214,7 +218,7 @@ describe('EventsService.create and visibility rules', () => {
       category: 'technology',
       isPublished: false,
       organizerId: 'user-999',
-    } as any);
+    } as unknown as CreateEventDto);
 
     expect(created.organizerId).toBe('user-10');
     expect(created.isPublished).toBe(false);
@@ -239,8 +243,6 @@ describe('EventsService.create and visibility rules', () => {
     expect(ownerList).toContain(draft.id);
     expect(otherOrgList).not.toContain(draft.id);
     expect(studentList).not.toContain(draft.id);
-
-    // Published events are visible to all signed-in roles
     expect(studentList).toEqual(expect.arrayContaining(['evt-101', 'evt-102']));
   });
 
@@ -263,8 +265,6 @@ describe('EventsService.create and visibility rules', () => {
     expect(() => service.findOneForUser(draft.id, student30)).toThrow(
       new NotFoundException('Event not found'),
     );
-
-    // Published event is visible to STUDENT
     expect(service.findOneForUser('evt-101', student30).id).toBe('evt-101');
   });
 
@@ -332,7 +332,7 @@ describe('EventsService poster upload and visibility', () => {
       mimetype,
       size: buffer.length,
       buffer,
-      stream: undefined as any,
+      stream: Readable.from(buffer),
       destination: '',
       filename: '',
       path: '',
@@ -412,7 +412,6 @@ describe('EventsService poster upload and visibility', () => {
       new NotFoundException('Poster not found'),
     );
 
-    // Published event poster is visible to STUDENT
     const pubUpload = service.uploadPoster(org10, 'evt-101', makeMockFile('image/jpeg'));
     createdFiles.push(pubUpload.posterFile);
     expect(service.getPosterPath(student30, 'evt-101').contentType).toBe('image/jpeg');
