@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Environment variables (NEVER commit secrets)
+.env
+.env.local
+.env.*.local
+
+# Uploads & generated media
+/uploads/
+
+# Logs & coverage
+logs/
+*.log
+coverage/
+
+# IDE
+.vscode/
+.idea/
