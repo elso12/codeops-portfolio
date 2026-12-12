@@ -1,5 +1,6 @@
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 import { OrdersService } from './orders.service';
 
@@ -11,13 +12,14 @@ export class OrdersExpiryProcessor extends WorkerHost implements OnModuleInit {
 
   constructor(
     private readonly ordersService: OrdersService,
+    private readonly config: ConfigService,
     @InjectQueue(ORDER_EXPIRY_QUEUE) private readonly expiryQueue: Queue,
   ) {
     super();
   }
 
   async onModuleInit(): Promise<void> {
-    if (process.env.SKIP_QUEUE_SCHEDULES === 'true') {
+    if (this.config.get<boolean>('SKIP_QUEUE_SCHEDULES')) {
       return;
     }
     try {

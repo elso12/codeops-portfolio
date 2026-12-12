@@ -4,6 +4,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaClient } from '@prisma/client';
 
 @Injectable()
@@ -13,8 +14,12 @@ export class PrismaService
 {
   private readonly logger = new Logger(PrismaService.name);
 
+  constructor(private readonly config: ConfigService) {
+    super();
+  }
+
   async onModuleInit(): Promise<void> {
-    if (process.env.SKIP_DB_CONNECT === 'true') {
+    if (this.config.get<boolean>('SKIP_DB_CONNECT')) {
       return;
     }
     try {

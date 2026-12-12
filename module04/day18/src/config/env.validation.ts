@@ -45,4 +45,6 @@ export const envValidationSchema = Joi.object({
 
   UNPAID_ORDER_EXPIRY_MINUTES: Joi.number().integer().min(1).default(30),
   DEFAULT_SHIPPING_FEE_MINOR: Joi.number().integer().min(0).default(15000),
+  SKIP_DB_CONNECT: Joi.boolean().default(false),
+  SKIP_QUEUE_SCHEDULES: Joi.boolean().default(false),
 });

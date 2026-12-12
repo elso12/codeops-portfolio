@@ -1,5 +1,12 @@
 import { hash } from '@node-rs/argon2';
-import { PrismaClient, StockMovementType, UserRole } from '@prisma/client';
+import {
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+  PrismaClient,
+  StockMovementType,
+  UserRole,
+} from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -62,23 +69,37 @@ async function main(): Promise<void> {
     defaultPassword,
     UserRole.INVENTORY_MANAGER,
   );
-  await seedUser('orders@sheger.et', defaultPassword, UserRole.ORDER_MANAGER);
+  const orderManagerId = await seedUser(
+    'orders@sheger.et',
+    defaultPassword,
+    UserRole.ORDER_MANAGER,
+  );
 
-  await seedUser('abebe@sheger.et', defaultPassword, UserRole.CUSTOMER, {
-    fullName: 'Abebe Bikila',
-    phone: '+251911223344',
-    city: 'Addis Ababa',
-    subCity: 'Bole',
-    streetLine: 'Bole Medhanialem, House 104',
-  });
+  const abebeUserId = await seedUser(
+    'abebe@sheger.et',
+    defaultPassword,
+    UserRole.CUSTOMER,
+    {
+      fullName: 'Abebe Bikila',
+      phone: '+251911223344',
+      city: 'Addis Ababa',
+      subCity: 'Bole',
+      streetLine: 'Bole Medhanialem, House 104',
+    },
+  );
 
-  await seedUser('tigist@sheger.et', defaultPassword, UserRole.CUSTOMER, {
-    fullName: 'Tigist Haile',
-    phone: '+251922334455',
-    city: 'Addis Ababa',
-    subCity: 'Yeka',
-    streetLine: 'Kazanchis, Street 12',
-  });
+  const tigistUserId = await seedUser(
+    'tigist@sheger.et',
+    defaultPassword,
+    UserRole.CUSTOMER,
+    {
+      fullName: 'Tigist Haile',
+      phone: '+251922334455',
+      city: 'Addis Ababa',
+      subCity: 'Yeka',
+      streetLine: 'Kazanchis, Street 12',
+    },
+  );
 
   const electronics = await prisma.category.upsert({
     where: { slug: 'electronics' },
@@ -236,6 +257,145 @@ async function main(): Promise<void> {
       },
     });
     void product;
+  }
+
+  const abebeCustomer = await prisma.customer.findUnique({
+    where: { userId: abebeUserId },
+    include: { addresses: true },
+  });
+  const tigistCustomer = await prisma.customer.findUnique({
+    where: { userId: tigistUserId },
+    include: { addresses: true },
+  });
+  const coffeeProd = await prisma.product.findUnique({
+    where: { sku: 'SHG-COF-001' },
+  });
+  const spiceProd = await prisma.product.findUnique({
+    where: { sku: 'SHG-SPC-003' },
+  });
+
+  if (
+    abebeCustomer?.addresses[0] &&
+    tigistCustomer?.addresses[0] &&
+    coffeeProd &&
+    spiceProd
+  ) {
+    const shippingFeeMinor = 15000;
+    const seededOrders = [
+      {
+        orderNumber: 'SHG-SEED-0001',
+        customerId: abebeCustomer.id,
+        addressId: abebeCustomer.addresses[0].id,
+        status: OrderStatus.PENDING,
+        paymentMethod: PaymentMethod.TELEBIRR,
+        paymentStatus: PaymentStatus.PENDING,
+        product: coffeeProd,
+        quantity: 1,
+        verifiedByUserId: null,
+        reserveStock: true,
+      },
+      {
+        orderNumber: 'SHG-SEED-0002',
+        customerId: abebeCustomer.id,
+        addressId: abebeCustomer.addresses[0].id,
+        status: OrderStatus.CONFIRMED,
+        paymentMethod: PaymentMethod.COD,
+        paymentStatus: PaymentStatus.PENDING,
+        product: spiceProd,
+        quantity: 2,
+        verifiedByUserId: null,
+        reserveStock: true,
+      },
+      {
+        orderNumber: 'SHG-SEED-0003',
+        customerId: tigistCustomer.id,
+        addressId: tigistCustomer.addresses[0].id,
+        status: OrderStatus.DELIVERED,
+        paymentMethod: PaymentMethod.TELEBIRR,
+        paymentStatus: PaymentStatus.COMPLETED,
+        product: coffeeProd,
+        quantity: 1,
+        verifiedByUserId: orderManagerId,
+        reserveStock: false,
+      },
+      {
+        orderNumber: 'SHG-SEED-0004',
+        customerId: tigistCustomer.id,
+        addressId: tigistCustomer.addresses[0].id,
+        status: OrderStatus.CANCELLED,
+        paymentMethod: PaymentMethod.CBE_BIRR,
+        paymentStatus: PaymentStatus.FAILED,
+        product: spiceProd,
+        quantity: 1,
+        verifiedByUserId: null,
+        reserveStock: false,
+      },
+    ];
+
+    for (const o of seededOrders) {
+      const exists = await prisma.order.findUnique({
+        where: { orderNumber: o.orderNumber },
+      });
+      if (exists) {
+        continue;
+      }
+
+      const subtotalMinor = o.product.priceMinor * o.quantity;
+      const totalMinor = subtotalMinor + shippingFeeMinor;
+
+      await prisma.$transaction(async (tx) => {
+        const order = await tx.order.create({
+          data: {
+            orderNumber: o.orderNumber,
+            customerId: o.customerId,
+            addressId: o.addressId,
+            status: o.status,
+            paymentMethod: o.paymentMethod,
+            paymentStatus: o.paymentStatus,
+            subtotalMinor,
+            shippingFeeMinor,
+            totalMinor,
+            items: {
+              create: {
+                productId: o.product.id,
+                productName: o.product.name,
+                sku: o.product.sku,
+                quantity: o.quantity,
+                unitPriceMinor: o.product.priceMinor,
+                lineTotalMinor: subtotalMinor,
+              },
+            },
+            payments: {
+              create: {
+                method: o.paymentMethod,
+                status: o.paymentStatus,
+                amountMinor: totalMinor,
+                verifiedByUserId: o.verifiedByUserId,
+                verifiedAt: o.verifiedByUserId ? new Date() : null,
+              },
+            },
+          },
+        });
+
+        if (o.reserveStock) {
+          await tx.inventory.update({
+            where: { productId: o.product.id },
+            data: { reserved: { increment: o.quantity } },
+          });
+          await tx.stockMovement.create({
+            data: {
+              productId: o.product.id,
+              actorUserId: adminId,
+              type: StockMovementType.RESERVE,
+              deltaOnHand: 0,
+              deltaReserved: o.quantity,
+              reason: `Seed reservation for ${o.orderNumber}`,
+              referenceId: order.id,
+            },
+          });
+        }
+      });
+    }
   }
 }
 

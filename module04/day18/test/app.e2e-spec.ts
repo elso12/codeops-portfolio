@@ -1,4 +1,4 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
@@ -20,14 +20,6 @@ describe('Sheger E-commerce API (e2e)', () => {
 
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api/v1');
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-        transformOptions: { enableImplicitConversion: true },
-      }),
-    );
     await app.init();
   });
 
@@ -109,6 +101,15 @@ describe('Sheger E-commerce API (e2e)', () => {
     });
 
     it('enforces idempotency replay and 422 payload mismatch, and 404 cross-customer isolation', async () => {
+      await prisma.inventory.update({
+        where: { productId },
+        data: { onHand: 10, reserved: 0 },
+      });
+      await request(app.getHttpServer())
+        .delete('/api/v1/cart')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .expect(200);
+
       await request(app.getHttpServer())
         .post('/api/v1/cart/items')
         .set('Authorization', `Bearer ${tokenA}`)

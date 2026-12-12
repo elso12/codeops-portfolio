@@ -182,11 +182,13 @@ export class OrdersService {
           return order;
         });
 
+        const birr = Math.floor(createdOrder.totalMinor / 100);
+        const cents = String(createdOrder.totalMinor % 100).padStart(2, '0');
         await this.notificationsService.queueEmail({
           userId,
           recipient: userEmail,
           subject: `Sheger Order Confirmed: ${createdOrder.orderNumber}`,
-          body: `Thank you for your order ${createdOrder.orderNumber}. Total: ${(createdOrder.totalMinor / 100).toFixed(2)} ETB (${createdOrder.paymentMethod}).`,
+          body: `Thank you for your order ${createdOrder.orderNumber}. Total: ${birr}.${cents} ETB (${createdOrder.paymentMethod}).`,
         });
 
         return createdOrder;

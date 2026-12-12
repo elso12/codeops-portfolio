@@ -69,7 +69,27 @@ All required variables are documented in `.env.example` with safe local defaults
 
 ---
 
-## 3. Request Lifecycle
+## 3. Concern-to-File Ownership & Request Lifecycle
+
+### Concern-to-File Ownership
+| Concern | Primary File(s) |
+|---|---|
+| Env validation & config | `src/config/env.validation.ts`, `src/config/app-config.module.ts` |
+| Global pipeline & DI root | `src/app.module.ts`, `src/main.ts` |
+| Request ID, envelopes & errors | `src/common/middleware/request-id.middleware.ts`, `src/common/interceptors/`, `src/common/filters/all-exceptions.filter.ts` |
+| Auth, Argon2id & refresh rotation | `src/auth/auth.service.ts`, `src/auth/strategies/jwt.strategy.ts` |
+| RBAC & IDOR isolation (`404`-not-`403`) | `src/common/guards/roles.guard.ts`, `src/customers/customers.service.ts`, `src/orders/orders.service.ts` |
+| Idempotency keys (`409` / `422` / replay) | `src/common/services/idempotency.service.ts` |
+| Uploads & Sharp thumbnails | `src/uploads/uploads.service.ts`, `src/uploads/magic-bytes.util.ts`, `src/uploads/image-thumbnails.processor.ts` |
+| AI enrichment (`AbortController` + fallback) | `src/ai/ai.service.ts` |
+| Row-locked inventory & ledger | `src/inventory/inventory.service.ts` |
+| Checkout & joint state machine | `src/orders/orders.service.ts`, `src/orders/order-state-machine.ts`, `src/orders/orders-expiry.processor.ts` |
+| Payments & immutable refunds | `src/payments/payments.service.ts` |
+| Email notifications worker | `src/notifications/notifications.service.ts`, `src/notifications/notifications.processor.ts` |
+| Reporting & revenue aggregations | `src/reports/reports.service.ts` |
+| DB schema, `CHECK` constraints & seed | `prisma/schema.prisma`, `prisma/migrations/0001_init/migration.sql`, `prisma/seed.ts` |
+
+### Request Lifecycle
 
 Every HTTP request traverses the NestJS pipeline in strict order:
 1. **`RequestIdMiddleware`** — Propagates or generates `x-request-id` before guards execute.
