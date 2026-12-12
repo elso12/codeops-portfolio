@@ -8,6 +8,8 @@
     { "key": "baseUrl", "value": "http://localhost:3000/api/v1" },
     { "key": "accessToken", "value": "" },
     { "key": "refreshToken", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "categoryId", "value": "" },
     { "key": "productId", "value": "" },
     { "key": "addressId", "value": "" },
     { "key": "orderId", "value": "" },
@@ -17,13 +19,7 @@
     {
       "name": "Health",
       "item": [
-        {
-          "name": "Health Check",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/health"
-          }
-        }
+        { "name": "Health Check", "request": { "method": "GET", "url": "{{baseUrl}}/health" } }
       ]
     },
     {
@@ -34,10 +30,7 @@
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"selam@sheger.et\",\n  \"password\": \"Sheger@2026!\",\n  \"fullName\": \"Selamawit Tadesse\",\n  \"phone\": \"+251911001122\"\n}"
-            },
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"selam@sheger.et\",\n  \"password\": \"Sheger@2026!\",\n  \"fullName\": \"Selamawit Tadesse\",\n  \"phone\": \"+251911001122\"\n}" },
             "url": "{{baseUrl}}/auth/register"
           }
         },
@@ -46,10 +39,7 @@
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"abebe@sheger.et\",\n  \"password\": \"Sheger@2026!\"\n}"
-            },
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"abebe@sheger.et\",\n  \"password\": \"Sheger@2026!\"\n}" },
             "url": "{{baseUrl}}/auth/login"
           }
         },
@@ -58,29 +48,180 @@
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
-            },
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}" },
             "url": "{{baseUrl}}/auth/refresh"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}" },
+            "url": "{{baseUrl}}/auth/logout"
           }
         }
       ]
     },
     {
-      "name": "Catalog & AI",
+      "name": "Users (Admin & Self)",
       "item": [
         {
-          "name": "List Categories",
-          "request": { "method": "GET", "url": "{{baseUrl}}/categories" }
+          "name": "Get My User",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/users/me"
+          }
         },
         {
-          "name": "List Products",
-          "request": { "method": "GET", "url": "{{baseUrl}}/products?page=1&limit=20" }
+          "name": "List All Users (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/users"
+          }
         },
         {
-          "name": "Get Product AI Summary (Public)",
-          "request": { "method": "GET", "url": "{{baseUrl}}/products/{{productId}}/ai-summary" }
+          "name": "Update User Role (Admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"role\": \"ORDER_MANAGER\",\n  \"isActive\": true\n}" },
+            "url": "{{baseUrl}}/users/{{userId}}/role"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customers & Addresses",
+      "item": [
+        {
+          "name": "Get My Customer Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/customers/me"
+          }
+        },
+        {
+          "name": "Update My Customer Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"fullName\": \"Abebe Bikila\",\n  \"phone\": \"+251911223344\"\n}" },
+            "url": "{{baseUrl}}/customers/me"
+          }
+        },
+        {
+          "name": "List My Addresses",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/customers/me/addresses"
+          }
+        },
+        {
+          "name": "Create Address",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"label\": \"Office\",\n  \"city\": \"Addis Ababa\",\n  \"subCity\": \"Kirkos\",\n  \"streetLine\": \"Kazanchis, Tower 2\",\n  \"phone\": \"+251911223344\",\n  \"isDefault\": true\n}" },
+            "url": "{{baseUrl}}/customers/me/addresses"
+          }
+        },
+        {
+          "name": "Update Address",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"label\": \"Home\"\n}" },
+            "url": "{{baseUrl}}/customers/me/addresses/{{addressId}}"
+          }
+        },
+        {
+          "name": "Delete Address",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/customers/me/addresses/{{addressId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Categories, Products & AI",
+      "item": [
+        { "name": "List Categories", "request": { "method": "GET", "url": "{{baseUrl}}/categories" } },
+        {
+          "name": "Create Category (Admin/Inv)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Tea & Infusions\",\n  \"slug\": \"tea-infusions\"\n}" },
+            "url": "{{baseUrl}}/categories"
+          }
+        },
+        { "name": "List Products", "request": { "method": "GET", "url": "{{baseUrl}}/products?page=1&limit=20" } },
+        { "name": "Get Product", "request": { "method": "GET", "url": "{{baseUrl}}/products/{{productId}}" } },
+        {
+          "name": "Create Product (Admin/Inv)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"categoryId\": \"{{categoryId}}\",\n  \"sku\": \"SHG-NEW-001\",\n  \"name\": \"Harar Coffee 500g\",\n  \"slug\": \"harar-coffee-500g\",\n  \"description\": \"Single-origin East Hararghe roast.\",\n  \"priceMinor\": 95000\n}" },
+            "url": "{{baseUrl}}/products"
+          }
+        },
+        {
+          "name": "Update Product (Admin/Inv)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"priceMinor\": 98000\n}" },
+            "url": "{{baseUrl}}/products/{{productId}}"
+          }
+        },
+        {
+          "name": "Deactivate Product (Admin/Inv)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/products/{{productId}}"
+          }
+        },
+        {
+          "name": "Upload Product Image (Admin/Inv)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "body": { "mode": "formdata", "formdata": [{ "key": "file", "type": "file", "src": "" }] },
+            "url": "{{baseUrl}}/products/{{productId}}/images?isPrimary=true"
+          }
         },
         {
           "name": "Generate Product Description (Admin/Inv)",
@@ -89,11 +230,57 @@
             "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
             "url": "{{baseUrl}}/products/{{productId}}/generate-description"
           }
+        },
+        { "name": "Get Product AI Summary (Public)", "request": { "method": "GET", "url": "{{baseUrl}}/products/{{productId}}/ai-summary" } }
+      ]
+    },
+    {
+      "name": "Inventory (Admin/Inv)",
+      "item": [
+        {
+          "name": "Get Stock Level",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/inventory/{{productId}}"
+          }
+        },
+        {
+          "name": "Restock Product",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 20,\n  \"reason\": \"New supplier batch\"\n}" },
+            "url": "{{baseUrl}}/inventory/{{productId}}/restock"
+          }
+        },
+        {
+          "name": "Adjust Stock",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"deltaOnHand\": -1,\n  \"reason\": \"Damaged unit\"\n}" },
+            "url": "{{baseUrl}}/inventory/{{productId}}/adjust"
+          }
+        },
+        {
+          "name": "List Stock Movements",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/inventory/{{productId}}/movements"
+          }
         }
       ]
     },
     {
-      "name": "Cart & Checkout",
+      "name": "Cart",
       "item": [
         {
           "name": "Get Cart",
@@ -111,13 +298,43 @@
               { "key": "Authorization", "value": "Bearer {{accessToken}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"quantity\": 1\n}"
-            },
+            "body": { "mode": "raw", "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"quantity\": 1\n}" },
             "url": "{{baseUrl}}/cart/items"
           }
         },
+        {
+          "name": "Update Cart Item",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 2\n}" },
+            "url": "{{baseUrl}}/cart/items/{{productId}}"
+          }
+        },
+        {
+          "name": "Remove Cart Item",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/cart/items/{{productId}}"
+          }
+        },
+        {
+          "name": "Clear Cart",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/cart"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Orders & Payments",
+      "item": [
         {
           "name": "Checkout (Idempotent)",
           "request": {
@@ -127,11 +344,44 @@
               { "key": "Idempotency-Key", "value": "{{$guid}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"addressId\": \"{{addressId}}\",\n  \"paymentMethod\": \"COD\"\n}"
-            },
+            "body": { "mode": "raw", "raw": "{\n  \"addressId\": \"{{addressId}}\",\n  \"paymentMethod\": \"COD\"\n}" },
             "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "List My Orders",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "Get My Order",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}"
+          }
+        },
+        {
+          "name": "Cancel My Order",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}/cancel"
+          }
+        },
+        {
+          "name": "Transition Order Status (Admin/Order Mgr)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"CONFIRMED\",\n  \"reason\": \"Verified\"\n}" },
+            "url": "{{baseUrl}}/orders/{{orderId}}/status"
           }
         },
         {
@@ -143,11 +393,32 @@
               { "key": "Idempotency-Key", "value": "{{$guid}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"method\": \"TELEBIRR\",\n  \"amountMinor\": 100000,\n  \"externalReference\": \"TXN-TB-123456\"\n}"
-            },
+            "body": { "mode": "raw", "raw": "{\n  \"method\": \"TELEBIRR\",\n  \"amountMinor\": 100000,\n  \"externalReference\": \"TXN-TB-123456\"\n}" },
             "url": "{{baseUrl}}/orders/{{orderId}}/payments"
+          }
+        },
+        {
+          "name": "Verify Payment (Admin/Order Mgr)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"approved\": true\n}" },
+            "url": "{{baseUrl}}/payments/{{paymentId}}/verify"
+          }
+        },
+        {
+          "name": "Refund Payment (Admin/Order Mgr)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Customer return\"\n}" },
+            "url": "{{baseUrl}}/payments/{{paymentId}}/refund"
           }
         }
       ]

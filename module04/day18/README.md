@@ -4,14 +4,14 @@ Production-grade NestJS + TypeScript backend API for **Sheger E-commerce**, engi
 
 ---
 
-## 1. Quick Start
+## 1. Quick Start (Fresh Machine)
 
 ```bash
 # 1. Start PostgreSQL 16, Redis 7, and MinIO
-docker compose up -d
+docker compose up -d --wait
 
 # 2. Install dependencies
-npm install --legacy-peer-deps
+npm install
 
 # 3. Configure environment
 cp .env.example .env
@@ -24,8 +24,10 @@ npx prisma db seed
 npm run start:dev
 ```
 
+*(Note: On npm versions with strict peer checks, if `npm install` reports a peer dependency conflict with `@nestjs/swagger`, run `npm install --legacy-peer-deps`.)*
+
 - **API Base URL:** `http://localhost:3000/api/v1`
-- **Swagger / OpenAPI Docs:** `http://localhost:3000/api/docs`
+- **Swagger / OpenAPI Docs:** `http://localhost:3000/api/docs` (JSON spec at `/api/docs-json`)
 - **Postman Collection:** [postman_collection.json](./postman_collection.json)
 
 ### Seeded Accounts (Password: `Sheger@2026!`)
@@ -41,22 +43,28 @@ npm run start:dev
 
 ## 2. Environment Variables (`.env`)
 
+All required variables are documented in `.env.example` with safe local defaults.
+
+> **AI Integration Note:** The `AI_*` variables (`AI_API_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_TIMEOUT_MS`) are **optional**. When unconfigured, slow (`> AI_TIMEOUT_MS`), or failing, `AiService` aborts via `AbortController` and returns a deterministic fallback summary/description without errors.
+
 | Variable | Description | Default / Example |
 |---|---|---|
 | `NODE_ENV` | Runtime mode (`development`, `production`, `test`) | `development` |
 | `PORT` | HTTP port | `3000` |
+| `APP_NAME` | Service display name | `Sheger E-commerce API` |
 | `CORS_ORIGINS` | Comma-separated CORS allow-list | `http://localhost:3000,http://localhost:5173` |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `POSTGRES_PORT` | Docker PostgreSQL credentials & port | `sheger` / `sheger_dev_password` / `sheger_ecommerce` / `5432` |
 | `DATABASE_URL` | PostgreSQL connection string | `postgresql://sheger:sheger_dev_password@localhost:5432/sheger_ecommerce?schema=public` |
-| `REDIS_HOST` / `REDIS_PORT` | Redis connection for BullMQ | `localhost` / `6379` |
-| `JWT_ACCESS_SECRET` | Min 32-char secret for 15m access tokens | *(required)* |
-| `JWT_REFRESH_SECRET` | Min 32-char secret for 7d refresh tokens | *(required)* |
-| `THROTTLE_TTL_MS` / `THROTTLE_LIMIT` | Global rate limit window & max requests | `60000` / `100` |
-| `STORAGE_PROVIDER` | Media storage backend (`local` \| `minio`) | `local` |
-| `MINIO_ENDPOINT` / `MINIO_BUCKET` | MinIO S3 endpoint and bucket | `http://localhost:9000` / `sheger-media` |
-| `SMTP_HOST` / `SMTP_PORT` | Nodemailer SMTP host & port | `localhost` / `1025` |
-| `AI_API_URL` / `AI_API_KEY` | Optional OpenAI-compatible LLM endpoint | *(empty = fallback)* |
-| `AI_TIMEOUT_MS` | Strict `AbortController` timeout in ms | `5000` |
-| `UNPAID_ORDER_EXPIRY_MINUTES` | Prepaid unpaid order TTL | `30` |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | Redis connection for BullMQ | `localhost` / `6379` / *(empty)* |
+| `JWT_ACCESS_SECRET` / `JWT_ACCESS_EXPIRES_IN` | Min 32-char secret & TTL for access tokens | *(required)* / `15m` |
+| `JWT_REFRESH_SECRET` / `JWT_REFRESH_EXPIRES_IN` | Min 32-char secret & TTL for refresh tokens | *(required)* / `7d` |
+| `THROTTLE_TTL_MS` / `THROTTLE_LIMIT` | Global rate-limit window & max requests | `60000` / `100` |
+| `STORAGE_PROVIDER` / `UPLOAD_LOCAL_DIR` | Media backend (`local` \| `minio`) & local dir | `local` / `uploads` |
+| `MINIO_IMAGE` / `MINIO_ENDPOINT` / `MINIO_PORT` / `MINIO_CONSOLE_PORT` | MinIO container image & ports | `cgr.dev/chainguard/minio:latest` / `http://localhost:9000` / `9000` / `9001` |
+| `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` / `MINIO_BUCKET` | MinIO S3 credentials & bucket | `minioadmin` / `minioadmin123` / `sheger-media` |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | Nodemailer SMTP config | `localhost` / `1025` / `false` / *(empty)* / `noreply@sheger-ecommerce.local` |
+| `AI_API_URL` / `AI_API_KEY` / `AI_MODEL` / `AI_TIMEOUT_MS` | Optional LLM endpoint, key, model & timeout | *(empty)* / *(empty)* / `gemini-2.5-flash` / `5000` |
+| `UNPAID_ORDER_EXPIRY_MINUTES` | Prepaid unpaid order expiry TTL | `30` |
 | `DEFAULT_SHIPPING_FEE_MINOR` | Flat shipping fee in santim (`15000` = 150 ETB) | `15000` |
 
 ---
@@ -66,26 +74,61 @@ npm run start:dev
 Every HTTP request traverses the NestJS pipeline in strict order:
 1. **`RequestIdMiddleware`** — Propagates or generates `x-request-id` before guards execute.
 2. **`ThrottlerGuard` -> `JwtAuthGuard` -> `RolesGuard`** — Rate-limiting, JWT authentication (`@Public()` opt-out), and RBAC (`@Roles()`).
-3. **`LoggingInterceptor` -> `TransformInterceptor`** — Logs method/path/status/latency with `requestId` and wraps responses in `{ data, meta }`.
+3. **`LoggingInterceptor` -> `TransformInterceptor`** — Logs method, URL, status, and duration via NestJS `Logger` with `requestId` and wraps responses in `{ data, meta }`.
 4. **`ValidationPipe`** — Enforces DTO validation (`whitelist: true`, `forbidNonWhitelisted: true`, `transform: true`).
 5. **Controller -> Service -> Prisma/BullMQ** — Controllers handle HTTP only; services own domain logic and transactions.
 6. **`AllExceptionsFilter`** — Formats all errors into `{ statusCode, message, error, requestId, timestamp }` without leaking stack traces.
 
 ---
 
-## 4. Endpoint Directory (`/api/v1`)
+## 4. Complete Endpoint Directory (`/api/v1`)
 
-- **Health:** `GET /health`
-- **Auth:** `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`
-- **Users:** `GET /users/me`, `GET /users` (Admin), `PATCH /users/:id/role` (Admin)
-- **Customers:** `GET /customers/me`, `PATCH /customers/me`, `GET|POST /customers/me/addresses`, `PATCH|DELETE /customers/me/addresses/:id`
-- **Categories & Products:** `GET|POST /categories`, `GET|POST /products`, `GET|PATCH|DELETE /products/:id`, `POST /products/:id/images`
-- **AI Enrichment:** `POST /products/:id/generate-description` (Admin/Inventory), `GET /products/:id/ai-summary` (Public)
-- **Inventory:** `GET /inventory/:productId`, `POST /inventory/:productId/restock`, `POST /inventory/:productId/adjust`, `GET /inventory/:productId/movements`
-- **Cart:** `GET|DELETE /cart`, `POST /cart/items`, `PATCH|DELETE /cart/items/:productId`
-- **Orders:** `POST /orders` (`Idempotency-Key`), `GET /orders`, `GET /orders/:id`, `POST /orders/:id/cancel`, `PATCH /orders/:id/status`
-- **Payments:** `POST /orders/:id/payments` (`Idempotency-Key`), `POST /payments/:id/verify`, `POST /payments/:id/refund`
-- **Reports:** `GET /reports/low-stock`, `GET /reports/orders-by-status`, `GET /reports/daily-revenue`
+| Group | Method & Path | Access | Description |
+|---|---|---|---|
+| **Health** | `GET /health` | Public | Service liveness check |
+| **Auth** | `POST /auth/register` | Public | Register customer account |
+| | `POST /auth/login` | Public | Login & issue access + refresh tokens |
+| | `POST /auth/refresh` | Public | Rotate refresh token (with reuse detection) |
+| | `POST /auth/logout` | Authenticated | Revoke current refresh token |
+| **Users** | `GET /users/me` | Authenticated | Get current user profile |
+| | `GET /users` | `ADMIN` | List all users |
+| | `PATCH /users/:id/role` | `ADMIN` | Update user role or active status |
+| **Customers** | `GET /customers/me` | Authenticated | Get customer profile & addresses |
+| | `PATCH /customers/me` | Authenticated | Update customer profile |
+| | `GET /customers/me/addresses` | Authenticated | List own delivery addresses |
+| | `POST /customers/me/addresses` | Authenticated | Create delivery address |
+| | `PATCH /customers/me/addresses/:id` | Authenticated | Update own address (`404` if not owned) |
+| | `DELETE /customers/me/addresses/:id` | Authenticated | Delete own address (`404` if not owned) |
+| **Categories** | `GET /categories` | Public | List category tree |
+| | `POST /categories` | `ADMIN`, `INVENTORY_MANAGER` | Create category |
+| **Products & AI** | `GET /products` | Public | List active products with search & pagination |
+| | `GET /products/:id` | Public | Get product details & computed available stock |
+| | `POST /products` | `ADMIN`, `INVENTORY_MANAGER` | Create product |
+| | `PATCH /products/:id` | `ADMIN`, `INVENTORY_MANAGER` | Update product |
+| | `DELETE /products/:id` | `ADMIN`, `INVENTORY_MANAGER` | Deactivate product |
+| | `POST /products/:id/images` | `ADMIN`, `INVENTORY_MANAGER` | Upload image (5MB, magic-byte + Sharp thumbnails) |
+| | `POST /products/:id/generate-description` | `ADMIN`, `INVENTORY_MANAGER` | Generate AI description (timeout + fallback) |
+| | `GET /products/:id/ai-summary` | Public | Get AI product summary (timeout + fallback) |
+| **Inventory** | `GET /inventory/:productId` | `ADMIN`, `INVENTORY_MANAGER` | Get `onHand`, `reserved`, `available` |
+| | `POST /inventory/:productId/restock` | `ADMIN`, `INVENTORY_MANAGER` | Restock & append `RESTOCK` ledger row |
+| | `POST /inventory/:productId/adjust` | `ADMIN`, `INVENTORY_MANAGER` | Adjust stock & append `ADJUSTMENT` ledger row |
+| | `GET /inventory/:productId/movements` | `ADMIN`, `INVENTORY_MANAGER` | View append-only stock movement ledger |
+| **Cart** | `GET /cart` | Authenticated | Get cart with add-time price snapshot & drift flag |
+| | `POST /cart/items` | Authenticated | Add item to cart |
+| | `PATCH /cart/items/:productId` | Authenticated | Update item quantity (`0` removes) |
+| | `DELETE /cart/items/:productId` | Authenticated | Remove item from cart |
+| | `DELETE /cart` | Authenticated | Clear cart |
+| **Orders** | `POST /orders` | Authenticated | Atomic checkout (`Idempotency-Key` required) |
+| | `GET /orders` | Authenticated | List own orders |
+| | `GET /orders/:id` | Authenticated | Get own order (`404` if not owned) |
+| | `POST /orders/:id/cancel` | Authenticated | Cancel own `PENDING` order (`404` if not owned) |
+| | `PATCH /orders/:id/status` | `ADMIN`, `ORDER_MANAGER` | Joint order-payment state transition |
+| **Payments** | `POST /orders/:id/payments` | Authenticated | Record payment (`Idempotency-Key` required) |
+| | `POST /payments/:id/verify` | `ADMIN`, `ORDER_MANAGER` | Verify or reject pending payment |
+| | `POST /payments/:id/refund` | `ADMIN`, `ORDER_MANAGER` | Create immutable refund record |
+| **Reports** | `GET /reports/low-stock` | `ADMIN`, `INVENTORY_MANAGER` | Active products at/below `reorderAt` |
+| | `GET /reports/orders-by-status` | `ADMIN`, `ORDER_MANAGER` | Order count & total minor by status |
+| | `GET /reports/daily-revenue` | `ADMIN`, `ORDER_MANAGER` | Daily revenue from `COMPLETED` payments only |
 
 ---
 
@@ -93,24 +136,35 @@ Every HTTP request traverses the NestJS pipeline in strict order:
 
 | Threat | Mitigation |
 |---|---|
-| **Credential Stuffing & Brute Force** | Global `@nestjs/throttler` rate limiting + `Argon2id` password hashing (`@node-rs/argon2`) + short-lived 15m JWT access tokens. |
-| **Refresh Token Theft / Replay** | Refresh tokens are stored as SHA-256 hashes in `refresh_tokens` with `familyId` tracking. Presenting an already-revoked token revokes the entire token family immediately. |
-| **IDOR / Cross-Customer Enumeration** | All customer-owned resources (`orders`, `addresses`, `payments`) are queried with `customerId` scope and return `404 Not Found` (never `403`) on unauthorized IDs. |
-| **Inventory Overselling (Race Conditions)** | `OrdersService.checkout` locks `inventory` rows in deterministic `productId` order using `SELECT ... FOR UPDATE`, backed by DB `CHECK (reserved <= on_hand)`. |
-| **Duplicate Charges / Double Orders** | `POST /orders` and `POST /orders/:id/payments` require `Idempotency-Key` backed by `idempotency_keys` (replays return cached response, concurrent in-flight returns `409`, payload mismatch returns `422`). |
-| **Floating-Point Money Drift** | All monetary values are stored as integer **santim** (`_minor`) with PostgreSQL `CHECK` constraints (`>= 0`, `total_minor = subtotal_minor + shipping_fee_minor`). |
-| **Malicious File Uploads & EXIF Leaks** | `Multer` enforces a 5MB cap; `magic-bytes.util.ts` verifies JPEG/PNG/WebP signatures against declared MIME; `Sharp` worker strips EXIF metadata when generating thumbnails. |
-| **External AI Latency / Outage** | `AiService` enforces a strict `AbortController` timeout (`AI_TIMEOUT_MS=5000`) and falls back deterministically so product endpoints never hang or 500. |
-| **HTTP Header / Injection Attacks** | `helmet()` security headers, explicit `CORS_ORIGINS` allow-list, and strict `ValidationPipe` (`whitelist` + `forbidNonWhitelisted`). |
+| **JWT Theft** | Access tokens are short-lived (`15m`), signed with a min 32-char secret, validated on every request by `JwtAuthGuard` + `JwtStrategy` (which also verifies `user.isActive` in the DB). |
+| **Refresh Token Replay** | Refresh tokens are stored as SHA-256 hashes in `refresh_tokens` with a `familyId`. Presenting an already-revoked token triggers reuse detection and revokes the entire token family immediately. |
+| **IDOR (Insecure Direct Object Reference)** | Customer-scoped queries (`addresses`, `orders`, `payments`) filter by `customerId` and return `404 Not Found` instead of `403 Forbidden` to prevent resource existence enumeration. |
+| **Mass Assignment** | Global `ValidationPipe` enforces `whitelist: true` and `forbidNonWhitelisted: true`, stripping/rejecting any unexpected properties before controllers receive DTOs. |
+| **Brute Force & Credential Stuffing** | Global `ThrottlerGuard` rate-limits requests (`THROTTLE_LIMIT` per `THROTTLE_TTL_MS`), and passwords are hashed with `Argon2id` (`@node-rs/argon2`). |
+| **Malicious File Uploads & EXIF Leaks** | `Multer` enforces a 5MB file cap; `magic-bytes.util.ts` verifies JPEG/PNG/WebP signatures against the declared MIME type; `Sharp` strips EXIF metadata during async thumbnail generation. |
+| **Overselling & Race Conditions** | `OrdersService.checkout` locks `inventory` rows in deterministic `productId` order via `SELECT ... FOR UPDATE` inside a Prisma transaction, backed by DB `CHECK (reserved <= on_hand)`. |
+| **Secret Leakage** | `.env` is gitignored, `LoggingInterceptor` redacts sensitive keys, `AllExceptionsFilter` never leaks stack traces to clients, and Joi validates required secrets at boot. |
+| **Duplicate Orders / Double Payments** | `POST /orders` and `POST /orders/:id/payments` require `Idempotency-Key` backed by `idempotency_keys` (replays return cached response; concurrent in-flight returns `409`; payload mismatch returns `422`). |
 
 ---
 
-## 6. Testing
+## 6. Known Limitations & Future Improvements
+
+- **Manual Payment Verification:** Local payment methods (`TELEBIRR`, `CBE_BIRR`, `BANK_TRANSFER`) record an external transaction reference and await staff verification (`POST /payments/:id/verify`); future iterations can integrate signed payment gateway webhooks.
+- **Single-Vendor Scope:** Designed as a single-vendor store (no `vendor_id` multi-tenancy). Expanding to a marketplace would require vendor partitioning and split payouts.
+- **Short-Lived Access Token on Logout:** `POST /auth/logout` revokes the refresh token immediately, while existing `15m` JWT access tokens remain valid until expiry unless a Redis token blocklist is added.
+
+---
+
+## 7. Testing
 
 ```bash
 # Unit tests (state machine, AI timeout fallback, magic-bytes, RBAC)
 npm test
 
-# E2E tests (HTTP lifecycle + error envelope; set RUN_DB_E2E=true with Postgres running for full concurrency/isolation tests)
+# E2E tests (HTTP lifecycle + error envelope)
 npm run test:e2e
+
+# Full PostgreSQL-backed E2E tests (concurrency, idempotency, 404 isolation)
+RUN_DB_E2E=true npm run test:e2e
 ```
