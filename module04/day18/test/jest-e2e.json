@@ -17,6 +17,6 @@
     ]
   },
   "transformIgnorePatterns": [
-    "node_modules/(?!.*(@nestjs/(config|bullmq|bull-shared|jwt|passport)|uuid))"
+    "node_modules/(?!.*(@nestjs/(config|bullmq|bull-shared|jwt|passport|event-emitter|websockets|platform-socket.io)|uuid))"
   ]
 }

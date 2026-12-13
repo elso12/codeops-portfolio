@@ -17,7 +17,8 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "test:api": "jest --config ./test/jest-e2e.json"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1188.0",
@@ -25,11 +26,14 @@
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^11.0.1",
+    "@nestjs/event-emitter": "^12.0.3",
     "@nestjs/jwt": "^12.0.5",
     "@nestjs/passport": "^12.0.2",
     "@nestjs/platform-express": "^11.0.1",
+    "@nestjs/platform-socket.io": "^11.0.0",
     "@nestjs/swagger": "^11.0.0",
     "@nestjs/throttler": "^6.8.0",
+    "@nestjs/websockets": "^11.0.0",
     "@node-rs/argon2": "^2.2.2",
     "@prisma/client": "^6.0.0",
     "bullmq": "^6.7.13",
@@ -44,6 +48,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "sharp": "^0.35.6",
+    "socket.io": "^4.8.4",
     "swagger-ui-express": "^5.0.1",
     "uuid": "^14.0.3"
   },
@@ -89,10 +94,20 @@
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
-      "^.+\\.(t|j)s$": ["ts-jest", { "tsconfig": { "allowJs": true, "module": "commonjs", "moduleResolution": "node", "resolvePackageJsonExports": false } }]
+      "^.+\\.(t|j)s$": [
+        "ts-jest",
+        {
+          "tsconfig": {
+            "allowJs": true,
+            "module": "commonjs",
+            "moduleResolution": "node",
+            "resolvePackageJsonExports": false
+          }
+        }
+      ]
     },
     "transformIgnorePatterns": [
-      "node_modules/(?!.*(@nestjs/(config|bullmq|bull-shared|jwt|passport)|uuid))"
+      "node_modules/(?!.*(@nestjs/(config|bullmq|bull-shared|jwt|passport|event-emitter|websockets|platform-socket.io)|uuid))"
     ],
     "collectCoverageFrom": [
       "**/*.(t|j)s"

@@ -23,6 +23,7 @@ export class NotificationsService {
     recipient: string;
     subject: string;
     body: string;
+    jobId?: string;
   }): Promise<Notification> {
     const record = await this.prisma.notification.create({
       data: {
@@ -44,6 +45,7 @@ export class NotificationsService {
           body: params.body,
         },
         {
+          ...(params.jobId ? { jobId: params.jobId } : {}),
           attempts: 3,
           backoff: { type: 'exponential', delay: 1000 },
           removeOnComplete: 100,

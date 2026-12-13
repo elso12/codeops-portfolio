@@ -209,10 +209,11 @@ flowchart LR
   PaymentsModule --> CustomersModule
   OrdersModule --> CustomersModule
   OrdersModule --> InventoryModule
-  OrdersModule --> NotificationsModule
+  OrdersModule -. "order.status.changed (EventEmitter2)" .-> NotificationsModule
+  ProductsModule -. "product.updated (EventEmitter2)" .-> ProductsGateway
 ```
 
-`AppConfigModule` and `CommonModule` are `@Global()`. Verified with `madge` across 80 TypeScript files: **0 circular dependencies**.
+`AppConfigModule` and `CommonModule` are `@Global()`. `OrdersService` and `ProductsService` emit domain events via `EventEmitter2` without directly importing WebSocket gateways, queues, or mailers. Verified with `madge`: **0 circular dependencies**.
 
 ---
 
@@ -225,7 +226,7 @@ flowchart LR
 - **Logging:** `RequestIdMiddleware` attaches `x-request-id`; `LoggingInterceptor` (`APP_INTERCEPTOR`) logs method, URL, status, and duration via NestJS `Logger` (with `redactSensitive` helper for secret keys).
 - **Configuration:** `AppConfigModule` validates all env vars at startup via Joi (`src/config/env.validation.ts`); zero `process.env` reads exist outside `src/config/`.
 - **Rate Limiting:** `ThrottlerGuard` (`APP_GUARD`) enforces global `THROTTLE_LIMIT` per `THROTTLE_TTL_MS` across all routes.
-- **Async Work & Degradation:** BullMQ workers handle 400px/800px Sharp thumbnails (`image-thumbnails`), Nodemailer emails (`email-notifications`), and 5-minute unpaid-order expiry (`order-expiry`). If Redis is down, HTTP endpoints catch enqueue errors and log warnings without failing requests; if the LLM API is unconfigured, slow (`> AI_TIMEOUT_MS`), or down, `AiService` aborts via `AbortController` and returns a deterministic fallback.
+- **Async Work & Degradation:** BullMQ workers handle 400px/800px Sharp thumbnails (`image-thumbnails`), Nodemailer emails (`email-notifications` via `NotificationsListener` with idempotent `jobId: order-status-${orderId}-${to}`), and 5-minute unpaid-order expiry (`order-expiry`). WebSocket gateways (`OrdersGateway` for `order:${orderId}` and `ProductsGateway` for `staff:inventory` only) subscribe to `EventEmitter2` domain events. If Redis is down, HTTP endpoints catch enqueue errors and log warnings without failing requests; if the LLM API is unconfigured, slow (`> AI_TIMEOUT_MS`), or down, `AiService` aborts via `AbortController` and returns a deterministic fallback.
 
 ---
 

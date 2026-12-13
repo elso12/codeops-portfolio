@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   Order,
   OrderItem,
@@ -14,12 +15,15 @@ import {
   PaymentStatus,
 } from '@prisma/client';
 import { randomUUID } from 'crypto';
+import {
+  ORDER_STATUS_CHANGED_EVENT,
+  type OrderStatusChangedEvent,
+} from '../common/events/domain-events';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
 import { IdempotencyService } from '../common/services/idempotency.service';
 import { CustomersService } from '../customers/customers.service';
 import { InventoryService } from '../inventory/inventory.service';
-import { NotificationsService } from '../notifications/notifications.service';
 import { CreateOrderDto, TransitionOrderDto } from './dto/order.dto';
 import { validateOrderTransition } from './order-state-machine';
 
@@ -34,7 +38,7 @@ export class OrdersService {
     private readonly config: ConfigService,
     private readonly customersService: CustomersService,
     private readonly inventoryService: InventoryService,
-    private readonly notificationsService: NotificationsService,
+    private readonly eventEmitter: EventEmitter2,
     private readonly idempotencyService: IdempotencyService,
     private readonly auditService: AuditService,
   ) {}
@@ -182,14 +186,18 @@ export class OrdersService {
           return order;
         });
 
-        const birr = Math.floor(createdOrder.totalMinor / 100);
-        const cents = String(createdOrder.totalMinor % 100).padStart(2, '0');
-        await this.notificationsService.queueEmail({
+        const event: OrderStatusChangedEvent = {
+          orderId: createdOrder.id,
+          orderNumber: createdOrder.orderNumber,
+          from: null,
+          to: createdOrder.status,
+          customerId: createdOrder.customerId,
           userId,
-          recipient: userEmail,
-          subject: `Sheger Order Confirmed: ${createdOrder.orderNumber}`,
-          body: `Thank you for your order ${createdOrder.orderNumber}. Total: ${birr}.${cents} ETB (${createdOrder.paymentMethod}).`,
-        });
+          recipientEmail: userEmail,
+          totalMinor: createdOrder.totalMinor,
+          paymentMethod: createdOrder.paymentMethod,
+        };
+        this.eventEmitter.emit(ORDER_STATUS_CHANGED_EVENT, event);
 
         return createdOrder;
       },
@@ -257,91 +265,106 @@ export class OrdersService {
   }): Promise<OrderWithItems> {
     const { orderId, dto, actorUserId, requestId } = params;
 
-    return this.prisma.$transaction(async (tx) => {
-      const order = await tx.order.findUnique({
-        where: { id: orderId },
-        include: { items: true },
-      });
-      if (!order) {
-        throw new NotFoundException('Order not found');
-      }
-
-      const transition = validateOrderTransition({
-        currentStatus: order.status,
-        targetStatus: dto.status,
-        paymentMethod: order.paymentMethod,
-        currentPaymentStatus: order.paymentStatus,
-      });
-
-      const stockItems = order.items.map((i) => ({
-        productId: i.productId,
-        quantity: i.quantity,
-      }));
-
-      if (transition.stockAction === 'FULFILL') {
-        await this.inventoryService.fulfillStockTx(
-          tx,
-          stockItems,
-          order.id,
-          actorUserId,
-        );
-      } else if (transition.stockAction === 'RELEASE') {
-        await this.inventoryService.releaseStockTx(
-          tx,
-          stockItems,
-          order.id,
-          actorUserId,
-          dto.reason ?? 'Order cancelled',
-        );
-      }
-
-      if (
-        order.paymentMethod === PaymentMethod.COD &&
-        transition.nextOrderStatus === OrderStatus.DELIVERED &&
-        transition.nextPaymentStatus === PaymentStatus.COMPLETED
-      ) {
-        await tx.payment.updateMany({
-          where: {
-            orderId: order.id,
-            method: PaymentMethod.COD,
-            status: PaymentStatus.PENDING,
-          },
-          data: {
-            status: PaymentStatus.COMPLETED,
-            verifiedByUserId: actorUserId ?? null,
-            verifiedAt: new Date(),
-          },
+    const { previousStatus, updated } = await this.prisma.$transaction(
+      async (tx) => {
+        const order = await tx.order.findUnique({
+          where: { id: orderId },
+          include: { items: true },
         });
-      }
+        if (!order) {
+          throw new NotFoundException('Order not found');
+        }
 
-      const updated = await tx.order.update({
-        where: { id: order.id },
-        data: {
-          status: transition.nextOrderStatus,
-          paymentStatus: transition.nextPaymentStatus,
-        },
-        include: { items: true },
-      });
+        const transition = validateOrderTransition({
+          currentStatus: order.status,
+          targetStatus: dto.status,
+          paymentMethod: order.paymentMethod,
+          currentPaymentStatus: order.paymentStatus,
+        });
 
-      await this.auditService.log(
-        {
-          actorUserId,
-          action: 'ORDER_STATUS_TRANSITIONED',
-          entityType: 'Order',
-          entityId: order.id,
-          metadata: {
-            fromStatus: order.status,
-            toStatus: transition.nextOrderStatus,
+        const stockItems = order.items.map((i) => ({
+          productId: i.productId,
+          quantity: i.quantity,
+        }));
+
+        if (transition.stockAction === 'FULFILL') {
+          await this.inventoryService.fulfillStockTx(
+            tx,
+            stockItems,
+            order.id,
+            actorUserId,
+          );
+        } else if (transition.stockAction === 'RELEASE') {
+          await this.inventoryService.releaseStockTx(
+            tx,
+            stockItems,
+            order.id,
+            actorUserId,
+            dto.reason ?? 'Order cancelled',
+          );
+        }
+
+        if (
+          order.paymentMethod === PaymentMethod.COD &&
+          transition.nextOrderStatus === OrderStatus.DELIVERED &&
+          transition.nextPaymentStatus === PaymentStatus.COMPLETED
+        ) {
+          await tx.payment.updateMany({
+            where: {
+              orderId: order.id,
+              method: PaymentMethod.COD,
+              status: PaymentStatus.PENDING,
+            },
+            data: {
+              status: PaymentStatus.COMPLETED,
+              verifiedByUserId: actorUserId ?? null,
+              verifiedAt: new Date(),
+            },
+          });
+        }
+
+        const updatedOrder = await tx.order.update({
+          where: { id: order.id },
+          data: {
+            status: transition.nextOrderStatus,
             paymentStatus: transition.nextPaymentStatus,
-            reason: dto.reason,
           },
-          requestId,
-        },
-        tx,
-      );
+          include: { items: true },
+        });
 
-      return updated;
-    });
+        await this.auditService.log(
+          {
+            actorUserId,
+            action: 'ORDER_STATUS_TRANSITIONED',
+            entityType: 'Order',
+            entityId: order.id,
+            metadata: {
+              fromStatus: order.status,
+              toStatus: transition.nextOrderStatus,
+              paymentStatus: transition.nextPaymentStatus,
+              reason: dto.reason,
+            },
+            requestId,
+          },
+          tx,
+        );
+
+        return { previousStatus: order.status, updated: updatedOrder };
+      },
+    );
+
+    const event: OrderStatusChangedEvent = {
+      orderId: updated.id,
+      orderNumber: updated.orderNumber,
+      from: previousStatus,
+      to: updated.status,
+      customerId: updated.customerId,
+      totalMinor: updated.totalMinor,
+      paymentMethod: updated.paymentMethod,
+    };
+    this.eventEmitter.emit(ORDER_STATUS_CHANGED_EVENT, event);
+
+    return updated;
   }
 
   async expireUnpaidOrders(): Promise<number> {

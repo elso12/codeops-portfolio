@@ -5,6 +5,8 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 
+jest.setTimeout(30000);
+
 describe('Sheger E-commerce API (e2e)', () => {
   let app: INestApplication<App>;
 
@@ -21,7 +23,7 @@ describe('Sheger E-commerce API (e2e)', () => {
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api/v1');
     await app.init();
-  });
+  }, 30000);
 
   afterAll(async () => {
     await app.close();

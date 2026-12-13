@@ -3,8 +3,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Category, Prisma, Product, ProductImage } from '@prisma/client';
 import { AiGenerationResult, AiService } from '../ai/ai.service';
+import {
+  PRODUCT_UPDATED_EVENT,
+  type ProductUpdatedEvent,
+} from '../common/events/domain-events';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
 import { UploadsService } from '../uploads/uploads.service';
@@ -41,6 +46,7 @@ export class ProductsService {
     private readonly uploadsService: UploadsService,
     private readonly aiService: AiService,
     private readonly auditService: AuditService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   private mapProduct(
@@ -266,6 +272,14 @@ export class ProductsService {
       entityId: id,
       requestId,
     });
+
+    const event: ProductUpdatedEvent = {
+      productId: updated.id,
+      sku: updated.sku,
+      priceMinor: updated.priceMinor,
+      isActive: updated.isActive,
+    };
+    this.eventEmitter.emit(PRODUCT_UPDATED_EVENT, event);
 
     return this.mapProduct(updated);
   }
