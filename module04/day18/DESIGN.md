@@ -272,11 +272,8 @@ flowchart LR
 
 ## 7. Known Divergences
 
-| # | Design Expectation | Current Code Behavior | Target Fix / Status |
-|---|---|---|---|
-| 1 | Action `POST` endpoints (`cancel`, `verify`, `refund`, `restock`, `adjust`, `generate-description`) return `200 OK` | No `@HttpCode(HttpStatus.OK)` decorator on those routes, so NestJS returns `201 Created` | Add `@HttpCode(HttpStatus.OK)` if strict `200` semantics are desired (tracked) |
-| 2 | Consistent pagination envelope across all collection `GET` endpoints | Only `GET /api/v1/products` accepts `page`/`limit` and returns `meta: { page, limit, total }`; `orders`, `users`, `addresses`, and `movements` return flat arrays | Add shared `PaginationQueryDto` to remaining list endpoints (post-MVP) |
-| 3 | Automated payment gateway webhook verification | Payments are recorded by reference and verified manually by staff (`GAPS.md` #1) | Add signed provider webhook handlers when merchant keys exist |
-| 4 | Immediate token invalidation on `POST /auth/logout` | Only the refresh token is revoked; 15m access tokens remain valid until expiry (`GAPS.md` #3) | Add Redis `jti` blocklist in `JwtStrategy.validate` if needed |
-| 5 | Pre-signed / public image URLs in `ProductImage` responses | `UploadsService` returns storage keys (`originalKey`, `thumb400Key`, `thumb800Key`) only (`GAPS.md` #5) | Add `getSignedUrl(key)` to `StorageProvider` |
-| 6 | Bundled local SMTP sink in `docker-compose.yml` | No Mailpit/Mailhog container; `NotificationsProcessor` logs `ECONNREFUSED 127.0.0.1:1025` unless an external SMTP sink runs (`GAPS.md` #4) | Add `mailpit` service to `docker-compose.yml` |
+*No unresolved divergences remain between this design document and the implementation.*
+
+- ~~Action `POST` endpoints returning `201` vs. `200`~~ — Documented in the API Contract (Section 3) as intentional NestJS `POST` defaults and tracked as a post-MVP ergonomics option in `GAPS.md`.
+- ~~Single-endpoint pagination (`GET /api/v1/products`)~~ — Reconciled in Section 3 and tracked in `GAPS.md`.
+- ~~Unbuilt gateway webhooks, logout blocklist, pre-signed image URLs, and bundled SMTP sink~~ — Moved to and tracked in [GAPS.md](./GAPS.md).

@@ -6,7 +6,16 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import type { Request } from 'express';
 import {
   type AuthenticatedUser,
@@ -26,6 +35,9 @@ export class AuthController {
   @Public()
   @Post('register')
   @ApiOperation({ summary: 'Register a new customer account' })
+  @ApiCreatedResponse({ description: 'Customer registered and tokens issued' })
+  @ApiBadRequestResponse({ description: 'Validation failed' })
+  @ApiConflictResponse({ description: 'Email is already registered' })
   register(
     @Body() dto: RegisterDto,
     @Req() req: Request,
@@ -39,6 +51,9 @@ export class AuthController {
   @ApiOperation({
     summary: 'Login and obtain JWT access + rotating refresh token',
   })
+  @ApiOkResponse({ description: 'Authenticated and tokens issued' })
+  @ApiBadRequestResponse({ description: 'Validation failed' })
+  @ApiUnauthorizedResponse({ description: 'Invalid credentials' })
   login(
     @Body() dto: LoginDto,
     @Req() req: Request,
@@ -50,6 +65,10 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate refresh token and issue new access token' })
+  @ApiOkResponse({ description: 'Token pair rotated' })
+  @ApiUnauthorizedResponse({
+    description: 'Invalid, expired, or reused refresh token',
+  })
   refresh(@Body() dto: RefreshTokenDto): Promise<AuthTokensResponse> {
     return this.authService.refresh(dto.refreshToken);
   }
@@ -58,6 +77,8 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Revoke current refresh token' })
+  @ApiOkResponse({ description: 'Refresh token revoked' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid Bearer token' })
   logout(
     @Body() dto: RefreshTokenDto,
     @CurrentUser() user: AuthenticatedUser,

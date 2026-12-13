@@ -8,7 +8,16 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import { Address, Customer } from '@prisma/client';
 import {
   type AuthenticatedUser,
@@ -21,12 +30,15 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @ApiTags('Customers')
 @ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'Missing or invalid Bearer token' })
 @Controller('customers/me')
 export class CustomersController {
   constructor(private readonly customersService: CustomersService) {}
 
   @Get()
   @ApiOperation({ summary: 'Get authenticated customer profile & addresses' })
+  @ApiOkResponse({ description: 'Customer profile with addresses' })
+  @ApiNotFoundResponse({ description: 'Customer profile not found' })
   getMyProfile(
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<Customer & { addresses: Address[] }> {
@@ -35,6 +47,9 @@ export class CustomersController {
 
   @Patch()
   @ApiOperation({ summary: 'Update authenticated customer profile' })
+  @ApiOkResponse({ description: 'Customer profile updated' })
+  @ApiBadRequestResponse({ description: 'Validation failed' })
+  @ApiNotFoundResponse({ description: 'Customer profile not found' })
   updateMyProfile(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: UpdateProfileDto,
@@ -44,12 +59,17 @@ export class CustomersController {
 
   @Get('addresses')
   @ApiOperation({ summary: 'List customer delivery addresses' })
+  @ApiOkResponse({ description: 'Customer addresses' })
+  @ApiNotFoundResponse({ description: 'Customer profile not found' })
   listAddresses(@CurrentUser() user: AuthenticatedUser): Promise<Address[]> {
     return this.customersService.listAddresses(user.userId);
   }
 
   @Post('addresses')
   @ApiOperation({ summary: 'Create a new delivery address' })
+  @ApiCreatedResponse({ description: 'Address created' })
+  @ApiBadRequestResponse({ description: 'Validation failed' })
+  @ApiNotFoundResponse({ description: 'Customer profile not found' })
   createAddress(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateAddressDto,
@@ -59,6 +79,9 @@ export class CustomersController {
 
   @Patch('addresses/:id')
   @ApiOperation({ summary: 'Update a delivery address (404 if not owned)' })
+  @ApiOkResponse({ description: 'Address updated' })
+  @ApiBadRequestResponse({ description: 'Validation failed' })
+  @ApiNotFoundResponse({ description: 'Address not found' })
   updateAddress(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -69,6 +92,8 @@ export class CustomersController {
 
   @Delete('addresses/:id')
   @ApiOperation({ summary: 'Delete a delivery address (404 if not owned)' })
+  @ApiOkResponse({ description: 'Address deleted' })
+  @ApiNotFoundResponse({ description: 'Address not found' })
   deleteAddress(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,

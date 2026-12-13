@@ -9,7 +9,7 @@ import {
 } from 'class-validator';
 
 export class CreateOrderDto {
-  @ApiProperty()
+  @ApiProperty({ example: '61ea3c45-2353-42e3-8f30-e5370838789e' })
   @IsUUID()
   addressId!: string;
 
@@ -25,7 +25,7 @@ export class CreateOrderDto {
 }
 
 export class TransitionOrderDto {
-  @ApiProperty({ enum: OrderStatus })
+  @ApiProperty({ enum: OrderStatus, example: OrderStatus.CONFIRMED })
   @IsEnum(OrderStatus)
   status!: OrderStatus;
 

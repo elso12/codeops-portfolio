@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../common/decorators/public.decorator';
 
 @ApiTags('Health')
@@ -8,6 +8,7 @@ export class HealthController {
   @Public()
   @Get()
   @ApiOperation({ summary: 'Service liveness check' })
+  @ApiOkResponse({ description: 'Service is healthy' })
   check(): { status: string; service: string; uptimeSeconds: number } {
     return {
       status: 'ok',

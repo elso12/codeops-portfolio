@@ -2,11 +2,19 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import * as fs from 'fs';
 import helmet from 'helmet';
+import * as path from 'path';
 import { AppModule } from './app.module';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const exportOnly =
+    process.argv.includes('--export-only') ||
+    process.env.EXPORT_OPENAPI === 'true';
+
+  const app = await NestFactory.create(AppModule, {
+    ...(exportOnly ? { logger: false } : {}),
+  });
   const config = app.get(ConfigService);
   const logger = new Logger('Bootstrap');
 
@@ -42,6 +50,14 @@ async function bootstrap(): Promise<void> {
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
+
+  if (exportOnly) {
+    const outPath = path.resolve(process.cwd(), 'openapi.json');
+    fs.writeFileSync(outPath, JSON.stringify(document, null, 2), 'utf8');
+    await app.close();
+    process.exit(0);
+  }
+
   SwaggerModule.setup('api/docs', app, document);
 
   const port = config.getOrThrow<number>('PORT');

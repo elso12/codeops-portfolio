@@ -15,11 +15,18 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiBody,
+  ApiConflictResponse,
   ApiConsumes,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ProductImage, UserRole } from '@prisma/client';
 import type { Request } from 'express';
@@ -44,6 +51,8 @@ export class ProductsController {
   @Public()
   @Get()
   @ApiOperation({ summary: 'List active products with search & pagination' })
+  @ApiOkResponse({ description: 'Paginated product list with computed stock' })
+  @ApiBadRequestResponse({ description: 'Invalid query parameters' })
   listProducts(@Query() query: ListProductsQueryDto): Promise<{
     data: ProductWithStock[];
     meta: { page: number; limit: number; total: number };
@@ -56,6 +65,8 @@ export class ProductsController {
   @ApiOperation({
     summary: 'Get product details with computed available stock',
   })
+  @ApiOkResponse({ description: 'Product details' })
+  @ApiNotFoundResponse({ description: 'Product not found' })
   getProduct(
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<ProductWithStock> {
@@ -66,6 +77,14 @@ export class ProductsController {
   @ApiBearerAuth()
   @Roles(UserRole.ADMIN, UserRole.INVENTORY_MANAGER)
   @ApiOperation({ summary: 'Create a new product (Admin/Inventory Manager)' })
+  @ApiCreatedResponse({ description: 'Product created' })
+  @ApiBadRequestResponse({ description: 'Validation failed' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid Bearer token' })
+  @ApiForbiddenResponse({
+    description: 'Requires ADMIN or INVENTORY_MANAGER role',
+  })
+  @ApiNotFoundResponse({ description: 'Category not found' })
+  @ApiConflictResponse({ description: 'Product SKU or slug already exists' })
   createProduct(
     @Body() dto: CreateProductDto,
     @CurrentUser() actor: AuthenticatedUser,
@@ -78,6 +97,15 @@ export class ProductsController {
   @ApiBearerAuth()
   @Roles(UserRole.ADMIN, UserRole.INVENTORY_MANAGER)
   @ApiOperation({ summary: 'Update a product (Admin/Inventory Manager)' })
+  @ApiOkResponse({ description: 'Product updated' })
+  @ApiBadRequestResponse({
+    description: 'Validation failed or non-whitelisted property',
+  })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid Bearer token' })
+  @ApiForbiddenResponse({
+    description: 'Requires ADMIN or INVENTORY_MANAGER role',
+  })
+  @ApiNotFoundResponse({ description: 'Product not found' })
   updateProduct(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateProductDto,
@@ -96,6 +124,12 @@ export class ProductsController {
   @ApiBearerAuth()
   @Roles(UserRole.ADMIN, UserRole.INVENTORY_MANAGER)
   @ApiOperation({ summary: 'Deactivate a product (Admin/Inventory Manager)' })
+  @ApiOkResponse({ description: 'Product deactivated' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid Bearer token' })
+  @ApiForbiddenResponse({
+    description: 'Requires ADMIN or INVENTORY_MANAGER role',
+  })
+  @ApiNotFoundResponse({ description: 'Product not found' })
   deactivateProduct(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -130,6 +164,17 @@ export class ProductsController {
     summary:
       'Upload product image (5MB max, magic-byte validated, async Sharp thumbnails)',
   })
+  @ApiCreatedResponse({
+    description: 'Image uploaded and thumbnail job queued',
+  })
+  @ApiBadRequestResponse({
+    description: 'Missing file or invalid magic-byte signature',
+  })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid Bearer token' })
+  @ApiForbiddenResponse({
+    description: 'Requires ADMIN or INVENTORY_MANAGER role',
+  })
+  @ApiNotFoundResponse({ description: 'Product not found' })
   uploadImage(
     @Param('id', ParseUUIDPipe) id: string,
     @UploadedFile() file: Express.Multer.File,
@@ -145,6 +190,14 @@ export class ProductsController {
   @ApiOperation({
     summary: 'Generate AI product description with strict timeout and fallback',
   })
+  @ApiCreatedResponse({
+    description: 'Description generated (LLM or fallback)',
+  })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid Bearer token' })
+  @ApiForbiddenResponse({
+    description: 'Requires ADMIN or INVENTORY_MANAGER role',
+  })
+  @ApiNotFoundResponse({ description: 'Product not found' })
   generateDescription(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -162,6 +215,8 @@ export class ProductsController {
   @ApiOperation({
     summary: 'Get public AI product summary with strict timeout and fallback',
   })
+  @ApiOkResponse({ description: 'Summary returned (LLM or fallback)' })
+  @ApiNotFoundResponse({ description: 'Product not found' })
   getAiSummary(
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<AiGenerationResult & { productId: string }> {

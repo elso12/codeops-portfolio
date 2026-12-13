@@ -35,3 +35,15 @@
    - **Why:** Refused to prevent leaking internal inventory/SKU edits globally to unauthenticated or arbitrary customer sockets.
    - **What it affects:** `ProductsGateway` emits `product.updated` strictly to the `staff:inventory` room; customers query `GET /products/:id` for live stock.
    - **Plan:** Permanent design decision; will not be changed.
+
+7. **Collection Pagination & Action `POST` Status Codes** — `[known-limitation]`
+   - **What is missing:** Cursor/page pagination on `orders`, `users`, `addresses`, and `movements`, and `@HttpCode(200)` on action `POST` routes (`cancel`, `verify`, `refund`, `restock`, `adjust`).
+   - **Why:** Prioritized core transactional invariants and pagination on the public product catalog (`GET /api/v1/products`) for the MVP.
+   - **What it affects:** Non-product list routes return flat arrays inside `{ data, meta }`, and action `POST` endpoints return `201 Created`.
+   - **Plan:** Add a shared `PaginationQueryDto` and `@HttpCode(HttpStatus.OK)` post-MVP.
+
+---
+
+## What Would You Change?
+
+If starting over, I would standardize every list endpoint on a shared cursor-pagination DTO and add `@HttpCode(200)` to action `POST` endpoints from day one so client ergonomics are completely uniform. I would also add a lightweight Mailpit container to `docker-compose.yml` and a Redis `jti` blocklist for `POST /auth/logout` so local email delivery and instant access-token revocation work out of the box. Finally, I would introduce per-device metadata on `RefreshToken` sessions so users can view and revoke individual devices rather than only rotating a single token family.

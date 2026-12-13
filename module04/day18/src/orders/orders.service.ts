@@ -198,6 +198,9 @@ export class OrdersService {
           paymentMethod: createdOrder.paymentMethod,
           requestId,
         };
+        this.logger.log(
+          `[${requestId ?? 'no-req-id'}] Emitted order.status.changed (${createdOrder.orderNumber}: null -> ${createdOrder.status})`,
+        );
         this.eventEmitter.emit(ORDER_STATUS_CHANGED_EVENT, event);
 
         return createdOrder;
@@ -364,6 +367,9 @@ export class OrdersService {
       paymentMethod: updated.paymentMethod,
       requestId,
     };
+    this.logger.log(
+      `[${requestId ?? 'no-req-id'}] Emitted order.status.changed (${updated.orderNumber}: ${previousStatus} -> ${updated.status})`,
+    );
     this.eventEmitter.emit(ORDER_STATUS_CHANGED_EVENT, event);
 
     return updated;

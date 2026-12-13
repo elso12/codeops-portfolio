@@ -40,7 +40,11 @@ export class NotificationsProcessor extends WorkerHost {
   }
 
   async process(job: Job<EmailJobPayload>): Promise<void> {
-    const { notificationId, recipient, subject, body } = job.data;
+    const { notificationId, recipient, subject, body, requestId } = job.data;
+    const reqTag = requestId ?? 'no-req-id';
+    this.logger.log(
+      `[${reqTag}] Processing email notification job ${notificationId}`,
+    );
     try {
       await this.transporter.sendMail({
         from: this.fromAddress,
@@ -57,7 +61,7 @@ export class NotificationsProcessor extends WorkerHost {
         },
       });
       this.logger.log(
-        `Email notification ${notificationId} sent to ${recipient}`,
+        `[${reqTag}] Completed email notification ${notificationId}`,
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -69,7 +73,7 @@ export class NotificationsProcessor extends WorkerHost {
         },
       });
       this.logger.warn(
-        `Email notification ${notificationId} failed: ${message}`,
+        `[${reqTag}] Email notification ${notificationId} failed: ${message}`,
       );
       throw error;
     }

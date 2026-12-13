@@ -7,7 +7,18 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import { StockMovement, UserRole } from '@prisma/client';
 import type { Request } from 'express';
 import {
@@ -23,6 +34,10 @@ import { InventoryService, type StockLevelView } from './inventory.service';
 
 @ApiTags('Inventory')
 @ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'Missing or invalid Bearer token' })
+@ApiForbiddenResponse({
+  description: 'Requires ADMIN or INVENTORY_MANAGER role',
+})
 @Roles(UserRole.ADMIN, UserRole.INVENTORY_MANAGER)
 @Controller('inventory')
 export class InventoryController {
@@ -30,6 +45,8 @@ export class InventoryController {
 
   @Get(':productId')
   @ApiOperation({ summary: 'Get stock levels (onHand, reserved, available)' })
+  @ApiOkResponse({ description: 'Current stock levels' })
+  @ApiNotFoundResponse({ description: 'Inventory record not found' })
   getStock(
     @Param('productId', ParseUUIDPipe) productId: string,
   ): Promise<StockLevelView> {
@@ -38,6 +55,9 @@ export class InventoryController {
 
   @Post(':productId/restock')
   @ApiOperation({ summary: 'Restock product and append RESTOCK ledger entry' })
+  @ApiCreatedResponse({ description: 'Stock incremented and movement logged' })
+  @ApiBadRequestResponse({ description: 'Validation failed' })
+  @ApiNotFoundResponse({ description: 'Inventory record not found' })
   restock(
     @Param('productId', ParseUUIDPipe) productId: string,
     @Body() dto: RestockInventoryDto,
@@ -55,6 +75,12 @@ export class InventoryController {
   @Post(':productId/adjust')
   @ApiOperation({
     summary: 'Adjust product stock and append ADJUSTMENT ledger entry',
+  })
+  @ApiCreatedResponse({ description: 'Stock adjusted and movement logged' })
+  @ApiBadRequestResponse({ description: 'Invalid or negative deltaOnHand' })
+  @ApiNotFoundResponse({ description: 'Inventory record not found' })
+  @ApiConflictResponse({
+    description: 'Adjustment would reduce onHand below reserved',
   })
   adjust(
     @Param('productId', ParseUUIDPipe) productId: string,
@@ -74,6 +100,8 @@ export class InventoryController {
   @ApiOperation({
     summary: 'List append-only stock movement ledger for product',
   })
+  @ApiOkResponse({ description: 'Stock movement ledger entries' })
+  @ApiNotFoundResponse({ description: 'Inventory record not found' })
   listMovements(
     @Param('productId', ParseUUIDPipe) productId: string,
   ): Promise<StockMovement[]> {

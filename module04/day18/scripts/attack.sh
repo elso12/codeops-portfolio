@@ -63,7 +63,7 @@ c6=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE_URL/auth/refresh" -H 
 assert_code "Attack 06: Refresh token replay revokes family" "$c6" "401"
 
 # Attack 7: Malicious upload disguised as JPEG
-TMP_BAD=$(mktemp)
+TMP_BAD="./tmp_bad_upload_test.txt"
 printf '#!/bin/sh\necho pwned\n' > "$TMP_BAD"
 c7=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Authorization: Bearer $TOK_ADMIN" -F "file=@$TMP_BAD;type=image/jpeg" "$BASE_URL/products/$PROD_ID/images")
 rm -f "$TMP_BAD"

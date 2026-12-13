@@ -6,12 +6,14 @@ Production-grade NestJS + TypeScript backend API for **Sheger E-commerce**, engi
 
 ## 1. Quick Start (Fresh Machine)
 
+**Prerequisites:** Node.js `v20+` (tested on `v20.19.3`), npm `v10+`, and Docker Desktop.
+
 ```bash
 # 1. Start PostgreSQL 16, Redis 7, and MinIO
 docker compose up -d --wait
 
 # 2. Install dependencies
-npm install
+npm install --legacy-peer-deps
 
 # 3. Configure environment
 cp .env.example .env
@@ -20,11 +22,12 @@ cp .env.example .env
 npx prisma migrate dev
 npx prisma db seed
 
-# 5. Start the API in watch mode
+# 5. Export OpenAPI spec (optional; writes openapi.json)
+npm run docs:export
+
+# 6. Start the API in watch mode
 npm run start:dev
 ```
-
-*(Note: On npm versions with strict peer checks, if `npm install` reports a peer dependency conflict with `@nestjs/swagger`, run `npm install --legacy-peer-deps`.)*
 
 - **API Base URL:** `http://localhost:3000/api/v1`
 - **Swagger / OpenAPI Docs:** `http://localhost:3000/api/docs` (JSON spec at `/api/docs-json`)
@@ -176,7 +179,7 @@ Every HTTP request traverses the NestJS pipeline in strict order:
 
 ---
 
-## 7. Testing
+## 7. Testing & Verification Scripts
 
 ```bash
 # Unit tests (state machine, AI timeout fallback, magic-bytes, RBAC)
@@ -185,6 +188,16 @@ npm test
 # E2E tests (HTTP lifecycle + error envelope)
 npm run test:e2e
 
-# Full PostgreSQL-backed E2E tests (concurrency, idempotency, 404 isolation)
-RUN_DB_E2E=true npm run test:e2e
+# Full PostgreSQL-backed API E2E tests (concurrency, idempotency, 404 isolation)
+RUN_DB_E2E=true npm run test:api
+
+# Export OpenAPI specification to openapi.json
+npm run docs:export
+
+# Route-by-route authorization matrix (45 checks) & security attacks (13 checks) against running server
+bash ./scripts/authz-matrix.sh
+bash ./scripts/attack.sh
+
+# Full capstone verification suite (lint, build, docs:export, unit, DB E2E, authz, attacks, /api/docs)
+bash ./scripts/final-check.sh
 ```

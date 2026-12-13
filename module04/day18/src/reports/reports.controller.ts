@@ -1,5 +1,13 @@
 import { Controller, Get, ParseIntPipe, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiForbiddenResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../common/decorators/roles.decorator';
 import {
@@ -11,6 +19,7 @@ import {
 
 @ApiTags('Reports')
 @ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'Missing or invalid Bearer token' })
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
@@ -20,6 +29,10 @@ export class ReportsController {
   @ApiOperation({
     summary: 'List active products at or below reorder threshold',
   })
+  @ApiOkResponse({ description: 'Low-stock inventory items' })
+  @ApiForbiddenResponse({
+    description: 'Requires ADMIN or INVENTORY_MANAGER role',
+  })
   getLowStock(): Promise<LowStockItem[]> {
     return this.reportsService.getLowStock();
   }
@@ -27,6 +40,8 @@ export class ReportsController {
   @Get('orders-by-status')
   @Roles(UserRole.ADMIN, UserRole.ORDER_MANAGER)
   @ApiOperation({ summary: 'Aggregate order counts and totals by status' })
+  @ApiOkResponse({ description: 'Order counts and totals by status' })
+  @ApiForbiddenResponse({ description: 'Requires ADMIN or ORDER_MANAGER role' })
   getOrdersByStatus(): Promise<OrderStatusSummary[]> {
     return this.reportsService.getOrdersByStatus();
   }
@@ -34,6 +49,11 @@ export class ReportsController {
   @Get('daily-revenue')
   @Roles(UserRole.ADMIN, UserRole.ORDER_MANAGER)
   @ApiOperation({ summary: 'Daily revenue from COMPLETED payments only' })
+  @ApiOkResponse({
+    description: 'Daily revenue series in minor units (santim)',
+  })
+  @ApiBadRequestResponse({ description: 'Invalid days parameter' })
+  @ApiForbiddenResponse({ description: 'Requires ADMIN or ORDER_MANAGER role' })
   getDailyRevenue(
     @Query('days', new ParseIntPipe({ optional: true })) days = 30,
   ): Promise<DailyRevenueRow[]> {
