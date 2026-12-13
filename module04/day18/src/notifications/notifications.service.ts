@@ -24,7 +24,9 @@ export class NotificationsService {
     subject: string;
     body: string;
     jobId?: string;
+    requestId?: string;
   }): Promise<Notification> {
+    const reqTag = params.requestId ?? 'no-req-id';
     const record = await this.prisma.notification.create({
       data: {
         userId: params.userId ?? null,
@@ -43,6 +45,7 @@ export class NotificationsService {
           recipient: params.recipient,
           subject: params.subject,
           body: params.body,
+          requestId: params.requestId,
         },
         {
           ...(params.jobId ? { jobId: params.jobId } : {}),
@@ -51,9 +54,12 @@ export class NotificationsService {
           removeOnComplete: 100,
         },
       );
+      this.logger.log(
+        `[${reqTag}] Queued email-notifications job ${record.id}`,
+      );
     } catch (err) {
       this.logger.warn(
-        `Failed to enqueue email ${record.id}: ${err instanceof Error ? err.message : String(err)}`,
+        `[${reqTag}] Failed to enqueue email ${record.id}: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
 

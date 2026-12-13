@@ -13,6 +13,7 @@ export interface OrderStatusChangedEvent {
   recipientEmail?: string;
   totalMinor: number;
   paymentMethod: PaymentMethod;
+  requestId?: string;
 }
 
 export interface ProductUpdatedEvent {

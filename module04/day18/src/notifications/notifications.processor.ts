@@ -13,6 +13,7 @@ export interface EmailJobPayload {
   recipient: string;
   subject: string;
   body: string;
+  requestId?: string;
 }
 
 @Processor(EMAIL_NOTIFICATIONS_QUEUE)

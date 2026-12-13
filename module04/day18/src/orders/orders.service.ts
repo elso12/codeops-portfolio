@@ -196,6 +196,7 @@ export class OrdersService {
           recipientEmail: userEmail,
           totalMinor: createdOrder.totalMinor,
           paymentMethod: createdOrder.paymentMethod,
+          requestId,
         };
         this.eventEmitter.emit(ORDER_STATUS_CHANGED_EVENT, event);
 
@@ -361,6 +362,7 @@ export class OrdersService {
       customerId: updated.customerId,
       totalMinor: updated.totalMinor,
       paymentMethod: updated.paymentMethod,
+      requestId,
     };
     this.eventEmitter.emit(ORDER_STATUS_CHANGED_EVENT, event);
 

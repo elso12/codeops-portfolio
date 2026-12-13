@@ -49,6 +49,7 @@ export class NotificationsListener {
       subject: `Sheger Order ${event.orderNumber}: ${event.to}`,
       body: `Your order ${event.orderNumber} status is now ${event.to}. Total: ${birr}.${cents} ETB (${event.paymentMethod}).`,
       jobId,
+      requestId: event.requestId,
     });
   }
 }
