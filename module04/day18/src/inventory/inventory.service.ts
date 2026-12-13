@@ -4,7 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, StockMovement, StockMovementType } from '@prisma/client';
+import {
+  Inventory,
+  Prisma,
+  StockMovement,
+  StockMovementType,
+} from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
 import {
@@ -34,13 +39,7 @@ export class InventoryService {
     private readonly auditService: AuditService,
   ) {}
 
-  async getStock(productId: string): Promise<StockLevelView> {
-    const inv = await this.prisma.inventory.findUnique({
-      where: { productId },
-    });
-    if (!inv) {
-      throw new NotFoundException('Inventory record not found for product');
-    }
+  private toStockView(inv: Inventory): StockLevelView {
     return {
       productId: inv.productId,
       onHand: inv.onHand,
@@ -49,6 +48,22 @@ export class InventoryService {
       reorderAt: inv.reorderAt,
       updatedAt: inv.updatedAt,
     };
+  }
+
+  private sortByProductId(
+    items: Array<{ productId: string; quantity: number }>,
+  ): Array<{ productId: string; quantity: number }> {
+    return [...items].sort((a, b) => a.productId.localeCompare(b.productId));
+  }
+
+  async getStock(productId: string): Promise<StockLevelView> {
+    const inv = await this.prisma.inventory.findUnique({
+      where: { productId },
+    });
+    if (!inv) {
+      throw new NotFoundException('Inventory record not found for product');
+    }
+    return this.toStockView(inv);
   }
 
   async listMovements(productId: string): Promise<StockMovement[]> {
@@ -123,14 +138,7 @@ export class InventoryService {
       return inv;
     });
 
-    return {
-      productId: updated.productId,
-      onHand: updated.onHand,
-      reserved: updated.reserved,
-      available: updated.onHand - updated.reserved,
-      reorderAt: updated.reorderAt,
-      updatedAt: updated.updatedAt,
-    };
+    return this.toStockView(updated);
   }
 
   async adjust(
@@ -193,14 +201,7 @@ export class InventoryService {
       return inv;
     });
 
-    return {
-      productId: updated.productId,
-      onHand: updated.onHand,
-      reserved: updated.reserved,
-      available: updated.onHand - updated.reserved,
-      reorderAt: updated.reorderAt,
-      updatedAt: updated.updatedAt,
-    };
+    return this.toStockView(updated);
   }
 
   async reserveStockTx(
@@ -209,9 +210,7 @@ export class InventoryService {
     orderId: string,
     actorUserId: string,
   ): Promise<void> {
-    const sorted = [...items].sort((a, b) =>
-      a.productId.localeCompare(b.productId),
-    );
+    const sorted = this.sortByProductId(items);
 
     for (const item of sorted) {
       const locked = await this.lockRowTx(tx, item.productId);
@@ -248,9 +247,7 @@ export class InventoryService {
     actorUserId?: string,
     reason = 'Order cancelled or expired',
   ): Promise<void> {
-    const sorted = [...items].sort((a, b) =>
-      a.productId.localeCompare(b.productId),
-    );
+    const sorted = this.sortByProductId(items);
 
     for (const item of sorted) {
       const locked = await this.lockRowTx(tx, item.productId);
@@ -285,9 +282,7 @@ export class InventoryService {
     orderId: string,
     actorUserId?: string,
   ): Promise<void> {
-    const sorted = [...items].sort((a, b) =>
-      a.productId.localeCompare(b.productId),
-    );
+    const sorted = this.sortByProductId(items);
 
     for (const item of sorted) {
       const locked = await this.lockRowTx(tx, item.productId);

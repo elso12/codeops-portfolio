@@ -12,9 +12,10 @@ dist/
 # Uploads & generated media
 /uploads/
 
-# Logs & coverage
+# Logs, temp artifacts & coverage
 logs/
 *.log
+tmp_*
 coverage/
 
 # IDE
