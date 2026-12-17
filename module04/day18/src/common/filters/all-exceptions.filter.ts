@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
 
 export interface ErrorResponseEnvelope {
@@ -44,6 +45,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
           message = exception.message;
         }
         error = typeof body.error === 'string' ? body.error : exception.name;
+      }
+    } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+      if (exception.code === 'P2002') {
+        statusCode = HttpStatus.CONFLICT;
+        message = 'Resource already exists (unique constraint violation)';
+        error = 'Conflict';
+      } else if (exception.code === 'P2025') {
+        statusCode = HttpStatus.NOT_FOUND;
+        message = 'Requested record not found';
+        error = 'Not Found';
+      } else if (exception.code === 'P2003') {
+        statusCode = HttpStatus.BAD_REQUEST;
+        message = 'Invalid foreign key reference';
+        error = 'Bad Request';
       }
     } else if (exception instanceof Error) {
       this.logger.error(

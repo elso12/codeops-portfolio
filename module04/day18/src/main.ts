@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as fs from 'fs';
 import helmet from 'helmet';
@@ -12,9 +13,11 @@ async function bootstrap(): Promise<void> {
     process.argv.includes('--export-only') ||
     process.env.EXPORT_OPENAPI === 'true';
 
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     ...(exportOnly ? { logger: false } : {}),
   });
+  app.set('trust proxy', 1);
+  app.enableShutdownHooks();
   const config = app.get(ConfigService);
   const logger = new Logger('Bootstrap');
 
